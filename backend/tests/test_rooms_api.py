@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+import pytest
+
+
+def test_create_inspect_and_join_room(client):
+    # Act — create
+    create_res = client.post(
+        "/api/v1/rooms",
+        json={
+            "nickname": "Dipu",
+            "avatar_id": "tiger",
+            "max_players": 4,
+            "privacy": "public",
+        },
+    )
+
+    # Assert — create
+    assert create_res.status_code == 201
+    created = create_res.json()
+    code = created["room_code"]
+    assert len(code) == 6
+    assert created["is_host"] is True
+    assert created["session_token"]
+
+    # Act — inspect & public list
+    inspect_res = client.get(f"/api/v1/rooms/{code}")
+    public_res = client.get("/api/v1/rooms/public")
+
+    assert inspect_res.status_code == 200
+    assert inspect_res.json()["joinable"] is True
+    assert any(r["code"] == code for r in public_res.json()["rooms"])
+
+    # Act — join
+    join_res = client.post(
+        f"/api/v1/rooms/{code}/join",
+        json={"nickname": "Tania", "avatar_id": "mango"},
+    )
+    assert join_res.status_code == 200
+    joined = join_res.json()
+    assert joined["is_host"] is False
+    assert len(joined["players"]) == 2
+
+    # Act — verify /me session route protection
+    me_ok = client.get(
+        f"/api/v1/rooms/{code}/me",
+        headers={"X-Player-Token": joined["session_token"]},
+    )
+    me_bad = client.get(
+        f"/api/v1/rooms/{code}/me",
+        headers={"X-Player-Token": "wrong-token"},
+    )
+    assert me_ok.status_code == 200
+    assert me_ok.json()["you"]["nickname"] == "Tania"
+    assert me_bad.status_code == 401
+
+
+@pytest.mark.parametrize("bad_code", ["123", "TOOLONGCODE", "AB$123"])
+def test_invalid_room_code_returns_400(client, bad_code):
+    # Act
+    res = client.post(
+        f"/api/v1/rooms/{bad_code}/join",
+        json={"nickname": "Rafiq", "avatar_id": "chai"},
+    )
+
+    # Assert
+    assert res.status_code == 400
+    assert res.json()["detail"]["code"] == "INVALID_ROOM_CODE"
+
+
+def test_room_not_found_returns_404(client):
+    # Act
+    res = client.post(
+        "/api/v1/rooms/ZZZZ99/join",
+        json={"nickname": "Rafiq", "avatar_id": "chai"},
+    )
+
+    # Assert
+    assert res.status_code == 404
+    assert res.json()["detail"]["code"] == "ROOM_NOT_FOUND"
+
+
+def test_duplicate_nickname_and_room_full_errors(client):
+    # Arrange
+    created = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "Nabila", "avatar_id": "star", "max_players": 2, "privacy": "private"},
+    ).json()
+    code = created["room_code"]
+
+    # Act — duplicate nickname (case-insensitive)
+    dup_res = client.post(
+        f"/api/v1/rooms/{code}/join",
+        json={"nickname": "  nabila ", "avatar_id": "fox"},
+    )
+    assert dup_res.status_code == 409
+    assert dup_res.json()["detail"]["code"] == "DUPLICATE_NICKNAME"
+
+    # Act — second player fills room
+    p2 = client.post(
+        f"/api/v1/rooms/{code}/join",
+        json={"nickname": "Farhan", "avatar_id": "cricket"},
+    )
+    assert p2.status_code == 200
+
+    # Act — third player rejected as ROOM_FULL
+    p3 = client.post(
+        f"/api/v1/rooms/{code}/join",
+        json={"nickname": "Sadia", "avatar_id": "owl"},
+    )
+    assert p3.status_code == 409
+    assert p3.json()["detail"]["code"] == "ROOM_FULL"
+
+
+async def test_two_players_joining_last_seat_simultaneously(app):
+    # Arrange — room with max_players = 2 (1 seat left after host)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            created = (
+                await ac.post(
+                    "/api/v1/rooms",
+                    json={"nickname": "HostOne", "avatar_id": "tiger", "max_players": 2, "privacy": "private"},
+                )
+            ).json()
+            code = created["room_code"]
+
+            # Act — concurrent join requests racing for the last seat
+            res1, res2 = await asyncio.gather(
+                ac.post(f"/api/v1/rooms/{code}/join", json={"nickname": "CousinA", "avatar_id": "mango"}),
+                ac.post(f"/api/v1/rooms/{code}/join", json={"nickname": "CousinB", "avatar_id": "chai"}),
+            )
+
+            # Assert — strictly one succeeds (200) and one gets ROOM_FULL (409)
+            statuses = sorted([res1.status_code, res2.status_code])
+            assert statuses == [200, 409]
+            failed = res1 if res1.status_code == 409 else res2
+            assert failed.json()["detail"]["code"] == "ROOM_FULL"

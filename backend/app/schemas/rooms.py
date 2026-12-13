@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.packs import clean_text
+
+ROOM_CODE_RE = re.compile(r"^[A-Z0-9]{6}$")
+VALID_AVATAR_IDS = {
+    "tiger",
+    "rickshaw",
+    "mango",
+    "chai",
+    "cricket",
+    "star",
+    "crown",
+    "detective",
+    "guitar",
+    "cat",
+    "panda",
+    "fox",
+    "owl",
+    "rocket",
+    "lotus",
+    "drum",
+}
+
+
+def sanitize_nickname(value: str) -> str:
+    cleaned = clean_text(value)
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if len(cleaned) < 2 or len(cleaned) > 20:
+        raise ValueError("Nickname must be between 2 and 20 characters.")
+    return cleaned
+
+
+def sanitize_avatar(value: str) -> str:
+    cleaned = clean_text(value).lower()
+    return cleaned if cleaned in VALID_AVATAR_IDS else "tiger"
+
+
+class CreateRoomRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=24)
+    avatar_id: str = Field(default="tiger", max_length=32)
+    max_players: int = Field(default=10, ge=2, le=20)
+    privacy: Literal["private", "public"] = "private"
+    selected_game: str | None = Field(default="guess_the_spy", max_length=40)
+
+    @field_validator("nickname", mode="before")
+    @classmethod
+    def check_nickname(cls, value: str) -> str:
+        return sanitize_nickname(value)
+
+    @field_validator("avatar_id", mode="before")
+    @classmethod
+    def check_avatar(cls, value: str) -> str:
+        return sanitize_avatar(value)
+
+
+class JoinRoomRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=24)
+    avatar_id: str = Field(default="mango", max_length=32)
+
+    @field_validator("nickname", mode="before")
+    @classmethod
+    def check_nickname(cls, value: str) -> str:
+        return sanitize_nickname(value)
+
+    @field_validator("avatar_id", mode="before")
+    @classmethod
+    def check_avatar(cls, value: str) -> str:
+        return sanitize_avatar(value)
+
+
+class WSClientEnvelope(BaseModel):
+    type: str = Field(min_length=1, max_length=60)
+    request_id: str | None = Field(default=None, max_length=64)
+    payload: dict[str, Any] = Field(default_factory=dict)
