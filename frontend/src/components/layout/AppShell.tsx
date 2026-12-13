@@ -21,7 +21,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
   children,
   hideFooter = false,
 }) => {
-  const { t, lang } = useT();
+  const { t, lang, pick } = useT();
   const { theme, toggleTheme, toggleLanguage, soundEnabled, setSoundEnabled } = usePrefsStore();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -39,9 +39,9 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:py-3">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-pink-500 to-orange-500 shadow-lg shadow-violet-600/25 group-hover:scale-105 transition-transform">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400 shadow-lg shadow-black/15 group-hover:scale-105 transition-transform">
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -66,7 +66,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
                   to={item.to}
                   className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
                     active
-                      ? 'bg-violet-600/20 text-violet-400'
+                      ? 'bg-violet-500/15 text-violet-400'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-violet-500/10'
                   }`}
                 >
@@ -124,8 +124,10 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className="md:hidden inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 cursor-pointer"
+              className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 cursor-pointer"
               aria-label="Toggle menu"
+              aria-expanded={menuOpen}
+              aria-controls="mobile-navigation"
             >
               {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -133,7 +135,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
         </div>
 
         {menuOpen && (
-          <div className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 space-y-1.5">
+          <nav id="mobile-navigation" aria-label={pick('Mobile navigation', 'মোবাইল নেভিগেশন')} className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 space-y-1.5">
             {navItems.map((item) => (
               <Link
                 key={item.to}
@@ -161,7 +163,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
                 {t('navJoin')}
               </Link>
             </div>
-          </div>
+          </nav>
         )}
       </header>
 

@@ -67,7 +67,7 @@ export const LandingPage: React.FC = () => {
                 {t('heroBadge')}
               </div>
 
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.08] tracking-tight">
+              <h1 className="font-display mx-auto max-w-[18ch] text-balance text-4xl sm:text-5xl lg:mx-0 lg:text-6xl font-bold leading-[1.08] tracking-tight">
                 {t('heroTitle')}
               </h1>
 
@@ -123,7 +123,7 @@ export const LandingPage: React.FC = () => {
               className="lg:col-span-5"
             >
               <div className="relative mx-auto max-w-md">
-                <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-violet-600/35 via-rose-500/25 to-amber-500/35 blur-2xl" />
+                <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-violet-600/35 via-violet-400/25 to-[#CAD2C5]/35 blur-2xl" />
                 <div className="glass-card relative rounded-[2rem] p-5 shadow-2xl">
                   <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3.5">
                     <div>
@@ -154,7 +154,7 @@ export const LandingPage: React.FC = () => {
                   </div>
 
                   {/* Classified Spy Word Teaser Card */}
-                  <div className="mt-5 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-rose-950 p-4 border border-amber-400/35 text-white shadow-inner">
+                  <div className="mt-5 rounded-2xl bg-gradient-to-br from-[#354F52] via-[#2F3E46] to-[#52796F] p-4 border border-[#84A98C]/35 text-white shadow-inner">
                     <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-amber-300">
                       <span>🕵️ {pick('Guess the Spy', 'গোয়েন্দা ধরো')}</span>
                       <span className="rounded-md bg-rose-500/30 px-2 py-0.5 text-rose-200">SECRET</span>

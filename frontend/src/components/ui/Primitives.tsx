@@ -23,13 +23,13 @@ export const PartyButton: React.FC<PartyButtonProps> = ({
 }) => {
   const variants: Record<string, string> = {
     primary:
-      'bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 text-white border-b-4 border-purple-900/70 shadow-lg shadow-violet-600/25 hover:brightness-110',
+      'bg-violet-400 text-[#2F3E46] border border-white/10 shadow-lg shadow-black/15 hover:brightness-105',
     secondary:
       'bg-white/90 dark:bg-white/10 text-[var(--text-primary)] border border-[var(--border-subtle)] border-b-4 border-b-violet-500/30 hover:bg-violet-500/15',
     coral:
-      'bg-gradient-to-r from-rose-500 via-pink-500 to-orange-500 text-white border-b-4 border-rose-800/70 shadow-lg shadow-rose-500/25 hover:brightness-110',
+      'bg-violet-600 text-white border border-white/10 shadow-lg shadow-black/15 hover:brightness-110',
     emerald:
-      'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-b-4 border-emerald-800/70 shadow-lg shadow-emerald-500/25 hover:brightness-110',
+      'bg-violet-400 text-[#2F3E46] border border-white/10 shadow-lg shadow-black/15 hover:brightness-105',
     danger:
       'bg-gradient-to-r from-red-600 to-rose-600 text-white border-b-4 border-red-900/70 hover:brightness-110',
     ghost:
