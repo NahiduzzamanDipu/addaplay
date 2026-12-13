@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: addaplay
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: RECONNECT_GRACE_SECONDS
+        value: "90"
+      - key: HOST_RECONNECT_GRACE_SECONDS
+        value: "15"
+      - key: ROOM_IDLE_TTL_SECONDS
+        value: "600"
+      - key: COUNTDOWN_SECONDS
+        value: "3"

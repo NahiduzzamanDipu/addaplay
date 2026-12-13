@@ -1,0 +1,18 @@
+{
+  "name": "AddaPlay — Party Games",
+  "short_name": "AddaPlay",
+  "description": "Your Adda. Your People. Endless Games. Multiplayer party games for Bangladeshi cousins, families & friends.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0719",
+  "theme_color": "#7C3AED",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

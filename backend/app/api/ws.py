@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
@@ -113,7 +114,9 @@ async def room_websocket(
                         },
                     }
                 )
-    except WebSocketDisconnect:
-        await manager.disconnect_socket(room, player_id, websocket)
+    except (WebSocketDisconnect, asyncio.CancelledError):
+        pass
     except Exception:
-        await manager.disconnect_socket(room, player_id, websocket)
+        pass
+    finally:
+        asyncio.create_task(manager.disconnect_socket(room, player_id, websocket))

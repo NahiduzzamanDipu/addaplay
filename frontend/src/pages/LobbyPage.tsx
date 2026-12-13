@@ -1,0 +1,449 @@
+import React, { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Check, Copy, Crown, Play, Share2, Sliders, Users } from 'lucide-react';
+import { RoomLayout } from '../components/room/RoomLayout';
+import { PartyButton } from '../components/ui/Primitives';
+import { GameArtwork, PlayerAvatar } from '../lib/avatars';
+import { api } from '../lib/api';
+import { soundEngine } from '../lib/sound';
+import { useT } from '../store/usePrefsStore';
+import { useRoomStore } from '../store/useRoomStore';
+import type { ContentPack, GameCatalogItem } from '../types';
+
+const LobbyInner: React.FC = () => {
+  const { t, pick } = useT();
+  const { room, players, you, send, sendReaction } = useRoomStore();
+
+  const [playableGames, setPlayableGames] = useState<GameCatalogItem[]>([]);
+  const [packs, setPacks] = useState<ContentPack[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    api.listGames().then((res) => setPlayableGames(res.games.filter((g) => g.playable))).catch(() => undefined);
+    api.listPacks().then((res) => setPacks(res.packs)).catch(() => undefined);
+  }, []);
+
+  if (!room || !you) return null;
+
+  const activeGame = playableGames.find((g) => g.id === room.selected_game);
+  const minPlayers = activeGame?.min_players || 3;
+  const canStart = players.length >= minPlayers;
+  const joinUrl = `${window.location.origin}/join-room?code=${room.code}`;
+  const settings = room.game_settings || {};
+
+  const packTypeForGame =
+    room.selected_game === 'guess_the_spy' || room.selected_game === 'imposter_word'
+      ? 'word_pairs'
+      : room.selected_game;
+  const matchingPacks = packs.filter((p) => p.game_type === packTypeForGame);
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCopied(true);
+      soundEngine.pop();
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Join AddaPlay Room ${room.code}`,
+          text: `Join my AddaPlay party room! Code: ${room.code}`,
+          url: joinUrl,
+        });
+        return;
+      } catch {
+        // Ignore
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const updateSetting = (key: string, value: unknown) => {
+    send('host_update_settings', { settings: { [key]: value } });
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      {/* LEFT: Room Code + QR + Live Player Roster */}
+      <div className="lg:col-span-5 space-y-5">
+        <div className="glass-card rounded-[2rem] p-5 text-center space-y-4">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-widest text-violet-400">
+            <span>{t('lobbyTitle')}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300">
+              <Users className="w-3.5 h-3.5" />
+              {players.length}/{room.max_players}
+            </span>
+          </div>
+
+          <div className="font-display text-4xl sm:text-5xl font-bold tracking-[0.22em]">
+            {room.code}
+          </div>
+
+          <div className="mx-auto inline-flex rounded-3xl bg-white p-3.5 shadow-xl">
+            <QRCodeSVG value={joinUrl} size={148} level="M" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <PartyButton size="sm" variant="secondary" onClick={handleCopyCode}>
+              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              {copied ? t('copied') : t('copyCode')}
+            </PartyButton>
+            <PartyButton size="sm" variant="primary" onClick={handleShare}>
+              <Share2 className="w-4 h-4" />
+              {t('shareInvite')}
+            </PartyButton>
+          </div>
+        </div>
+
+        {/* Player Roster */}
+        <div className="glass-card rounded-[2rem] p-5 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold">
+              {pick('Players in Room', 'রুমে যারা আছে')} ({players.length})
+            </h2>
+            <div className="flex gap-1">
+              {['🔥', '😂', '👑', '🎉'].map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => sendReaction(em)}
+                  className="rounded-xl bg-white/5 px-2 py-1 text-base hover:scale-110 transition-transform cursor-pointer"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {players.map((p) => (
+              <div
+                key={p.id}
+                className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 transition-all ${
+                  p.id === you.id
+                    ? 'border-violet-400/60 bg-violet-600/15'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative">
+                    <PlayerAvatar avatarId={p.avatar_id} size="sm" highlight={p.is_host} />
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0B0719] ${
+                        p.connection_status === 'connected'
+                          ? 'bg-emerald-400'
+                          : p.connection_status === 'reconnecting'
+                          ? 'bg-amber-400 animate-pulse'
+                          : 'bg-slate-500'
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-sm truncate">{p.nickname}</span>
+                      {p.id === you.id && (
+                        <span className="rounded-md bg-violet-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-300">
+                          {t('youBadge')}
+                        </span>
+                      )}
+                      {p.is_host && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                          <Crown className="w-3 h-3" />
+                          {t('hostBadge')}
+                        </span>
+                      )}
+                    </div>
+                    {p.score > 0 && (
+                      <div className="text-[11px] font-semibold text-amber-400">
+                        {p.score} pts
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                    p.ready
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-white/10 text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {p.ready ? pick('Ready ✓', 'প্রস্তুত ✓') : pick('Waiting', 'অপেক্ষায়')}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {!you.is_host && (
+            <PartyButton
+              size="lg"
+              variant={you.ready ? 'emerald' : 'coral'}
+              className="w-full mt-2"
+              onClick={() => send('toggle_ready', { ready: !you.ready })}
+            >
+              {you.ready ? t('unreadyBtn') : t('readyBtn')}
+            </PartyButton>
+          )}
+        </div>
+      </div>
+
+      {/* RIGHT: Game Picker + Dynamic Game Settings + Start CTA */}
+      <div className="lg:col-span-7 space-y-5">
+        <div className="glass-card rounded-[2rem] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-2xl font-bold">{t('selectGame')}</h2>
+            {!you.is_host && (
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                {pick('Host chooses the game', 'হোস্ট খেলা নির্বাচন করবেন')}
+              </span>
+            )}
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3.5">
+            {playableGames.map((g) => {
+              const selected = room.selected_game === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  disabled={!you.is_host}
+                  onClick={() => send('host_select_game', { game_id: g.id })}
+                  className={`rounded-3xl border-2 p-3 text-left transition-all ${
+                    selected
+                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-violet-400/50'
+                  } ${you.is_host ? 'cursor-pointer' : 'cursor-default'}`}
+                >
+                  <GameArtwork gameId={g.id} className="w-full h-24 mb-2.5" />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display font-bold text-base">
+                      {pick(g.name_en, g.name_bn)}
+                    </span>
+                    <span className="text-[11px] font-bold text-violet-400">
+                      {g.min_players}–{g.max_players}p
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] line-clamp-2 mt-1">
+                    {pick(g.tagline_en, g.tagline_bn)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Dynamic Game Settings Panel */}
+        <div className="glass-card rounded-[2rem] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 font-display text-xl font-bold">
+            <Sliders className="w-5 h-5 text-violet-400" />
+            {t('gameSettings')}
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {/* Pack selector (shared by all 4 games!) */}
+            <div>
+              <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                {pick('Word / Question Pack', 'শব্দ / প্রশ্ন প্যাক')}
+              </label>
+              <select
+                disabled={!you.is_host}
+                value={String(settings.pack_id || 'random')}
+                onChange={(e) => updateSetting('pack_id', e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+              >
+                <option value="random">{pick('Random Mix (All BD Packs)', 'সব প্যাকের মিক্স')}</option>
+                {matchingPacks.map((pk) => (
+                  <option key={pk.id} value={pk.id}>
+                    {pick(pk.title_en, pk.title_bn)} ({pk.item_count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {room.selected_game === 'guess_the_spy' && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                    {pick('Number of Spies', 'স্পাই সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.spy_count || 1)}
+                    onChange={(e) => updateSetting('spy_count', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={1}>1 {pick('Spy', 'জন স্পাই')}</option>
+                    {players.length >= 5 && <option value={2}>2 {pick('Spies', 'জন স্পাই')}</option>}
+                    {players.length >= 7 && <option value={3}>3 {pick('Spies', 'জন স্পাই')}</option>}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                    {pick('Word Difficulty', 'শব্দের কঠিনতা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.difficulty || 'mixed')}
+                    onChange={(e) => updateSetting('difficulty', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="mixed">{pick('Mixed', 'মিশ্র')}</option>
+                    <option value="easy">{pick('Easy', 'সহজ')}</option>
+                    <option value="medium">{pick('Medium', 'মাঝারি')}</option>
+                    <option value="hard">{pick('Hard', 'কঠিন')}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                    {pick('Hint Turn Timer', 'হিন্ট টাইমার')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.turn_timer_seconds ?? 30)}
+                    onChange={(e) => updateSetting('turn_timer_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={0}>{pick('No Timer', 'টাইমার নেই')}</option>
+                    <option value={15}>15s</option>
+                    <option value={30}>30s</option>
+                    <option value={45}>45s</option>
+                    <option value={60}>60s</option>
+                  </select>
+                </div>
+
+                <label className="sm:col-span-2 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold">
+                  <span>{pick('Spy Last Chance Guess if Caught', 'ধরা পড়লে স্পাইয়ের শেষ অনুমান সুযোগ')}</span>
+                  <input
+                    type="checkbox"
+                    disabled={!you.is_host}
+                    checked={settings.allow_spy_last_guess !== false}
+                    onChange={(e) => updateSetting('allow_spy_last_guess', e.target.checked)}
+                    className="h-5 w-5 accent-violet-500"
+                  />
+                </label>
+              </>
+            )}
+
+            {room.selected_game === 'imposter_word' && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                    {pick('Total Rounds', 'মোট রাউন্ড')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.total_rounds || 3)}
+                    onChange={(e) => updateSetting('total_rounds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[1, 3, 5].map((r) => (
+                      <option key={r} value={r}>
+                        {r} {pick('Rounds', 'রাউন্ড')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                    {pick('Imposters per Round', 'ইম্পোস্টার সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.imposter_count || 1)}
+                    onChange={(e) => updateSetting('imposter_count', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={1}>1 Imposter</option>
+                    {players.length >= 5 && <option value={2}>2 Imposters</option>}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {(room.selected_game === 'truth_or_dare' || room.selected_game === 'most_likely_to') && (
+              <div>
+                <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  {pick('Bangladeshi Party Mode', 'আড্ডার মুড')}
+                </label>
+                <select
+                  disabled={!you.is_host}
+                  value={String(settings.cultural_mode || 'family_friendly')}
+                  onChange={(e) => updateSetting('cultural_mode', e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                >
+                  <option value="all">{pick('All Modes Mixed', 'সব মুড মিক্স')}</option>
+                  <option value="family_friendly">{t('modeFamily')}</option>
+                  <option value="eid_gathering">{t('modeEid')}</option>
+                  <option value="wedding_holud">{t('modeWedding')}</option>
+                  <option value="cousins_night">{t('modeCousins')}</option>
+                  <option value="university_friends">{t('modeUniversity')}</option>
+                </select>
+              </div>
+            )}
+
+            {room.selected_game === 'most_likely_to' && (
+              <div>
+                <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  {pick('Number of Questions', 'প্রশ্নের সংখ্যা')}
+                </label>
+                <select
+                  disabled={!you.is_host}
+                  value={Number(settings.total_rounds || 8)}
+                  onChange={(e) => updateSetting('total_rounds', Number(e.target.value))}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                >
+                  {[5, 8, 10, 15].map((n) => (
+                    <option key={n} value={n}>
+                      {n} {pick('Questions', 'টি প্রশ্ন')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {you.is_host ? (
+            <div className="pt-2">
+              <PartyButton
+                size="lg"
+                variant="emerald"
+                className="w-full"
+                disabled={!canStart}
+                onClick={() => send('host_start_game')}
+              >
+                <Play className="w-5 h-5 fill-current" />
+                {canStart
+                  ? `${t('startGameBtn')} · ${pick(activeGame?.name_en || '', activeGame?.name_bn || '')}`
+                  : t('needMorePlayers', { min: minPlayers })}
+              </PartyButton>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-violet-500/10 border border-violet-400/30 p-3.5 text-center text-sm font-semibold text-violet-300">
+              {pick('Waiting for the Host to start the game...', 'হোস্ট খেলা শুরু করা পর্যন্ত অপেক্ষা করুন...')}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const LobbyPage: React.FC = () => (
+  <RoomLayout>
+    <LobbyInner />
+  </RoomLayout>
+);
