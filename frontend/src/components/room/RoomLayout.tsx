@@ -130,19 +130,19 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
     <AppShell hideFooter>
       {/* Compact Real-Time Room Status Bar */}
       <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600/20 border border-violet-400/40 px-3 py-1.5 font-display text-sm font-bold tracking-widest text-violet-300 hover:bg-violet-600/30 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600/20 border border-violet-400/40 px-2.5 sm:px-3 py-1.5 font-display text-xs sm:text-sm font-bold tracking-widest text-violet-300 hover:bg-violet-600/30 cursor-pointer whitespace-nowrap"
             >
-              <QrCode className="w-4 h-4" />
+              <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               {code}
             </button>
 
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
                 connectionState === 'connected'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : connectionState === 'reconnecting' || connectionState === 'connecting'
@@ -151,11 +151,11 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               }`}
             >
               {connectionState === 'connected' ? (
-                <Wifi className="w-3.5 h-3.5" />
+                <Wifi className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <WifiOff className="w-3.5 h-3.5" />
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="hidden xs:inline">
+              <span className="hidden sm:inline">
                 {connectionState === 'connected'
                   ? t('connected')
                   : connectionState === 'reconnecting' || connectionState === 'connecting'
@@ -165,14 +165,15 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {currentGameMeta && (
               <button
                 type="button"
                 onClick={() => setRulesOpen(true)}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-bold hover:bg-violet-500/15 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-bold hover:bg-violet-500/15 cursor-pointer whitespace-nowrap"
+                aria-label={pick('Rules', 'নিয়ম')}
               >
-                <BookOpen className="w-3.5 h-3.5 text-violet-400" />
+                <BookOpen className="w-3.5 h-3.5 text-violet-400 shrink-0" />
                 <span className="hidden sm:inline">{pick('Rules', 'নিয়ম')}</span>
               </button>
             )}
@@ -181,18 +182,20 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               <button
                 type="button"
                 onClick={() => setHostSheetOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer whitespace-nowrap"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{t('hostControls')}</span>
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:inline">{pick('Host', 'হোস্ট')}</span>
+                <span className="hidden sm:inline">{pick('Controls', 'কন্ট্রোল')}</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={handleLeave}
-              className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 px-2.5 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 p-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/15 cursor-pointer shrink-0"
               title={t('leaveRoom')}
+              aria-label={t('leaveRoom')}
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
