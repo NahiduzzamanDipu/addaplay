@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   BookOpen,
+  Dices,
   Gamepad2,
   Home,
   Languages,
   Menu,
   Moon,
+  Plus,
+  QrCode,
   Settings,
-  Sparkles,
   Sun,
   Volume2,
   VolumeX,
@@ -35,14 +37,16 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
     { to: '/how-to-play', label: t('navHowToPlay'), icon: BookOpen },
     { to: '/settings', label: t('navSettings'), icon: Settings },
   ];
+  const isActive = (to: string) =>
+    to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
 
   return (
     <div className="min-h-dvh flex flex-col">
-      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl">
+      <header className="shell-header sticky top-0 z-40 border-b backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:py-3">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-400 shadow-lg shadow-black/15 group-hover:scale-105 transition-transform">
-              <Sparkles className="w-5 h-5 text-white" />
+            <div className="brand-mark flex h-10 w-10 items-center justify-center rounded-[14px] group-hover:scale-105 transition-transform">
+              <Dices className="w-5 h-5" />
             </div>
             <div>
               <div className="font-display text-xl font-bold leading-none tracking-tight">
@@ -56,19 +60,12 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
           <nav className="hidden md:flex items-center gap-1">
             {navItems.map((item) => {
-              const active =
-                item.to === '/'
-                  ? location.pathname === '/'
-                  : location.pathname.startsWith(item.to);
+              const active = isActive(item.to);
               return (
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-violet-500/15 text-violet-400'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-violet-500/10'
-                  }`}
+                  className={`desktop-nav-link flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${active ? 'is-active' : ''}`}
                 >
                   <item.icon className="w-4 h-4" />
                   {item.label}
@@ -81,7 +78,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
             {lastSession && (
               <Link
                 to={`/room/${lastSession.roomCode}`}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/30"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-bold text-[var(--accent-success)] hover:bg-[var(--bg-surface-2)]"
               >
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                 {t('rejoinActive')} {lastSession.roomCode}
@@ -90,7 +87,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={toggleLanguage}
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-bold hover:border-violet-400/60 cursor-pointer"
+              className="utility-button inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold hover:border-violet-400/60 cursor-pointer"
               title="Switch English / বাংলা"
               aria-label="Toggle language"
             >
@@ -100,7 +97,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 hover:border-violet-400/60 cursor-pointer"
+              className="utility-button inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl p-2 hover:border-violet-400/60 cursor-pointer"
               aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
             >
               {soundEnabled ? (
@@ -112,7 +109,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={toggleTheme}
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 hover:border-violet-400/60 cursor-pointer"
+              className="utility-button inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl p-2 hover:border-violet-400/60 cursor-pointer"
               aria-label="Toggle light or dark theme"
             >
               {theme === 'dark' ? (
@@ -124,7 +121,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 cursor-pointer"
+              className="utility-button md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl p-2 cursor-pointer"
               aria-label="Toggle menu"
               aria-expanded={menuOpen}
               aria-controls="mobile-navigation"
@@ -141,7 +138,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
                 key={item.to}
                 to={item.to}
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold hover:bg-violet-500/15"
+                className={`flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold hover:bg-[var(--bg-surface-2)] ${isActive(item.to) ? 'text-[var(--accent-primary)]' : ''}`}
               >
                 <item.icon className="w-4 h-4 text-violet-400" />
                 {item.label}
@@ -151,14 +148,14 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
               <Link
                 to="/create-room"
                 onClick={() => setMenuOpen(false)}
-                className="rounded-xl bg-violet-600 px-3 py-2.5 text-center text-sm font-bold text-white"
+                className="party-button-primary rounded-xl px-3 py-3 text-center text-sm font-bold"
               >
                 {t('navCreate')}
               </Link>
               <Link
                 to="/join-room"
                 onClick={() => setMenuOpen(false)}
-                className="rounded-xl bg-rose-500 px-3 py-2.5 text-center text-sm font-bold text-white"
+                className="party-button-coral rounded-xl px-3 py-3 text-center text-sm font-bold"
               >
                 {t('navJoin')}
               </Link>
@@ -167,7 +164,28 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main className={`flex-1 ${!inRoom ? 'pb-20 md:pb-0' : ''}`}>{children}</main>
+
+      {!inRoom && (
+        <nav className="mobile-dock md:hidden" aria-label={pick('Quick navigation', 'দ্রুত নেভিগেশন')}>
+          {[
+            { to: '/', label: t('navHome'), icon: Home },
+            { to: '/games', label: t('navGames'), icon: Gamepad2 },
+            { to: '/create-room', label: t('navCreate'), icon: Plus, create: true },
+            { to: '/join-room', label: t('navJoin'), icon: QrCode },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`mobile-dock-item ${isActive(item.to) ? 'is-active' : ''} ${item.create ? 'is-create' : ''}`}
+              aria-current={isActive(item.to) ? 'page' : undefined}
+            >
+              <item.icon className="h-[18px] w-[18px]" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {!hideFooter && (
         <footer className="mt-16 border-t border-[var(--border-subtle)] py-8">
@@ -177,11 +195,11 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
               <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('footerNote')}</p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[var(--text-secondary)]">
-              <Link to="/games" className="hover:text-violet-400">{t('navGames')}</Link>
-              <Link to="/create-room" className="hover:text-violet-400">{t('navCreate')}</Link>
-              <Link to="/join-room" className="hover:text-violet-400">{t('navJoin')}</Link>
-              <Link to="/how-to-play" className="hover:text-violet-400">{t('navHowToPlay')}</Link>
-              <Link to="/settings" className="hover:text-violet-400">{t('navSettings')}</Link>
+              <Link to="/games" className="hover:text-[var(--accent-primary)]">{t('navGames')}</Link>
+              <Link to="/create-room" className="hover:text-[var(--accent-primary)]">{t('navCreate')}</Link>
+              <Link to="/join-room" className="hover:text-[var(--accent-primary)]">{t('navJoin')}</Link>
+              <Link to="/how-to-play" className="hover:text-[var(--accent-primary)]">{t('navHowToPlay')}</Link>
+              <Link to="/settings" className="hover:text-[var(--accent-primary)]">{t('navSettings')}</Link>
             </div>
           </div>
         </footer>

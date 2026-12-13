@@ -22,18 +22,12 @@ export const PartyButton: React.FC<PartyButtonProps> = ({
   ...rest
 }) => {
   const variants: Record<string, string> = {
-    primary:
-      'bg-violet-400 text-[#2F3E46] border border-white/10 shadow-lg shadow-black/15 hover:brightness-105',
-    secondary:
-      'bg-white/90 dark:bg-white/10 text-[var(--text-primary)] border border-[var(--border-subtle)] border-b-4 border-b-violet-500/30 hover:bg-violet-500/15',
-    coral:
-      'bg-violet-600 text-white border border-white/10 shadow-lg shadow-black/15 hover:brightness-110',
-    emerald:
-      'bg-violet-400 text-[#2F3E46] border border-white/10 shadow-lg shadow-black/15 hover:brightness-105',
-    danger:
-      'bg-gradient-to-r from-red-600 to-rose-600 text-white border-b-4 border-red-900/70 hover:brightness-110',
-    ghost:
-      'bg-transparent text-[var(--text-primary)] hover:bg-violet-500/15',
+    primary: 'party-button-primary',
+    secondary: 'party-button-secondary',
+    coral: 'party-button-coral',
+    emerald: 'party-button-emerald',
+    danger: 'party-button-danger',
+    ghost: 'party-button-ghost',
   };
 
   const sizes: Record<string, string> = {
@@ -52,7 +46,7 @@ export const PartyButton: React.FC<PartyButtonProps> = ({
         }
         onClick?.(e);
       }}
-      className={`btn-tactile inline-flex items-center justify-center gap-2 font-bold tracking-tight cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`btn-tactile party-button inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
     >
       {loading && (
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />

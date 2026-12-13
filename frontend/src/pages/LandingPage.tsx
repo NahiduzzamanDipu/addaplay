@@ -44,16 +44,16 @@ export const LandingPage: React.FC = () => {
 
   const culturalModes = [
     { id: 'family_friendly', emoji: '🏡', label: t('modeFamily'), color: 'from-emerald-500/20 to-teal-500/10 border-emerald-400/30' },
-    { id: 'eid_gathering', emoji: '🌙', label: t('modeEid'), color: 'from-amber-500/20 to-yellow-500/10 border-amber-400/30' },
-    { id: 'wedding_holud', emoji: '💐', label: t('modeWedding'), color: 'from-pink-500/20 to-rose-500/10 border-pink-400/30' },
-    { id: 'cousins_night', emoji: '🔥', label: t('modeCousins'), color: 'from-violet-500/20 to-purple-500/10 border-violet-400/30' },
-    { id: 'university_friends', emoji: '🎓', label: t('modeUniversity'), color: 'from-blue-500/20 to-cyan-500/10 border-blue-400/30' },
+    { id: 'eid_gathering', emoji: '🌙', label: t('modeEid'), color: 'from-amber-500/25 to-yellow-500/10 border-amber-400/35' },
+    { id: 'wedding_holud', emoji: '💐', label: t('modeWedding'), color: 'from-rose-500/20 to-orange-500/10 border-rose-400/30' },
+    { id: 'cousins_night', emoji: '🔥', label: t('modeCousins'), color: 'from-violet-500/25 to-purple-500/10 border-violet-400/35' },
+    { id: 'university_friends', emoji: '🎓', label: t('modeUniversity'), color: 'from-indigo-500/20 to-violet-500/10 border-indigo-400/30' },
   ];
 
   return (
     <AppShell>
       {/* HERO SECTION */}
-      <section className="relative overflow-hidden pt-8 pb-14 sm:pt-14 sm:pb-20">
+      <section className="home-hero relative overflow-hidden pt-8 pb-14 sm:pt-14 sm:pb-20">
         <div className="mx-auto max-w-6xl px-4">
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <motion.div
@@ -62,12 +62,12 @@ export const LandingPage: React.FC = () => {
               transition={{ duration: 0.45 }}
               className="lg:col-span-7 text-center lg:text-left"
             >
-              <div className="inline-flex items-center gap-2 rounded-full border border-violet-400/35 bg-violet-500/15 px-4 py-1.5 text-xs font-bold text-violet-300 mb-5">
+              <div className="hero-badge inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold mb-5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 {t('heroBadge')}
               </div>
 
-              <h1 className="font-display mx-auto max-w-[18ch] text-balance text-4xl sm:text-5xl lg:mx-0 lg:text-6xl font-bold leading-[1.08] tracking-tight">
+              <h1 className="hero-title font-display mx-auto max-w-[16ch] text-balance text-4xl sm:text-5xl lg:mx-0 lg:text-6xl font-bold leading-[1.04]">
                 {t('heroTitle')}
               </h1>
 
@@ -123,8 +123,8 @@ export const LandingPage: React.FC = () => {
               className="lg:col-span-5"
             >
               <div className="relative mx-auto max-w-md">
-                <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-violet-600/35 via-violet-400/25 to-[#CAD2C5]/35 blur-2xl" />
-                <div className="glass-card relative rounded-[2rem] p-5 shadow-2xl">
+                <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-amber-500/25 via-rose-500/15 to-violet-500/20 blur-2xl" />
+                <div className="hero-room-card glass-card relative p-5 shadow-2xl">
                   <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3.5">
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-widest text-violet-400">
@@ -154,7 +154,7 @@ export const LandingPage: React.FC = () => {
                   </div>
 
                   {/* Classified Spy Word Teaser Card */}
-                  <div className="mt-5 rounded-2xl bg-gradient-to-br from-[#354F52] via-[#2F3E46] to-[#52796F] p-4 border border-[#84A98C]/35 text-white shadow-inner">
+                  <div className="mt-5 rounded-2xl bg-gradient-to-br from-[#3C2834] via-[#241F2A] to-[#302532] p-4 border border-rose-400/30 text-white shadow-inner">
                     <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-amber-300">
                       <span>🕵️ {pick('Guess the Spy', 'গোয়েন্দা ধরো')}</span>
                       <span className="rounded-md bg-rose-500/30 px-2 py-0.5 text-rose-200">SECRET</span>
