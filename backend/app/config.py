@@ -42,8 +42,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        origins = [item.strip() for item in self.allowed_origins.split(",") if item.strip()]
-        return origins or ["*"]
+        return [item.strip() for item in self.allowed_origins.split(",") if item.strip()]
 
     @property
     def resolved_frontend_dist(self) -> Path:

@@ -58,13 +58,3 @@ cd backend && pytest
 # Frontend (TypeScript + Vitest + production build)
 cd frontend && npm run test && npm run build
 ```
-
-## Free Deployment on Render
-
-This repository ships with a multi-stage [`Dockerfile`](./Dockerfile) and [`render.yaml`](./render.yaml) Blueprint that hosts both the built React PWA frontend and FastAPI + WebSocket backend in a **single free Render Web Service**:
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/NahiduzzamanDipu/addaplay)
-
-Optional production environment variables:
-- `DATABASE_URL`: Set a PostgreSQL URL (`postgresql+asyncpg://...` or Render's `postgres://...`, auto-normalized) for persistent match history & custom packs across deploys.
-- `REDIS_URL`: Set a Redis URL for active room snapshot persistence.

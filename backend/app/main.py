@@ -87,7 +87,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     app.include_router(history_router)
     app.include_router(ws_router)
 
-    # Mount built React SPA if present (used in production / single-service Render hosting)
+    # Mount a built React SPA when a production frontend build is included.
     dist_dir: Path = settings.resolved_frontend_dist
     index_file = dist_dir / "index.html"
     if dist_dir.is_dir() and index_file.is_file():
