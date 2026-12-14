@@ -178,7 +178,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#DC2626",
         accent_to="#4C1D95",
         theme_key="mafia",
-        playable=False,
+        playable=True,
         popular=True,
         rules_en=[
             "Secret roles (Mafia, Doctor, Detective, Villagers) are dealt privately to every phone.",
@@ -210,7 +210,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#2563EB",
         accent_to="#F97316",
         theme_key="cards",
-        playable=False,
+        playable=True,
         popular=True,
         rules_en=[
             "Each player holds a private digital hand of 7 vibrant original cards.",
@@ -242,7 +242,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#EC4899",
         accent_to="#8B5CF6",
         theme_key="charades",
-        playable=False,
+        playable=True,
         rules_en=[
             "Form two competing cousin teams.",
             "Only the active actor sees the secret Bangla/English phrase on their phone.",
@@ -273,7 +273,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#0EA5E9",
         accent_to="#6366F1",
         theme_key="blitz",
-        playable=False,
+        playable=True,
         rules_en=[
             "A starter word appears on screen.",
             "Each player has 8 seconds to submit a closely related word without repeating any previous word.",
@@ -304,7 +304,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#F43F5E",
         accent_to="#FB923C",
         theme_key="confessions",
-        playable=False,
+        playable=True,
         rules_en=[
             "Read the bilingual statement aloud together.",
             "Everyone taps 'I Have!' or 'Never!' privately before the reveal.",
@@ -335,7 +335,7 @@ CATALOG_METADATA: dict[str, GameMetadata] = {
         accent_from="#2563EB",
         accent_to="#10B981",
         theme_key="quiz",
-        playable=False,
+        playable=True,
         rules_en=[
             "All players see the same question and 4 colorful answer tiles.",
             "Faster correct answers earn bigger streak bonuses!",

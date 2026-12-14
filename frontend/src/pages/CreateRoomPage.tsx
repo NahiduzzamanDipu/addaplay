@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Globe, Lock, Sparkles, Users } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { PartyButton } from '../components/ui/Primitives';
-import { AVATARS, PlayerAvatar } from '../lib/avatars';
 import { api, ApiError } from '../lib/api';
 import { saveRoomSession } from '../lib/session';
 import { useT } from '../store/usePrefsStore';
@@ -15,7 +14,6 @@ export const CreateRoomPage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const [nickname, setNickname] = useState('');
-  const [avatarId, setAvatarId] = useState('tiger');
   const [maxPlayers, setMaxPlayers] = useState(10);
   const [privacy, setPrivacy] = useState<'private' | 'public'>('private');
   const [selectedGame, setSelectedGame] = useState(searchParams.get('game') || 'guess_the_spy');
@@ -51,7 +49,6 @@ export const CreateRoomPage: React.FC = () => {
     try {
       const res = await api.createRoom({
         nickname: clean,
-        avatar_id: avatarId,
         max_players: maxPlayers,
         privacy,
         selected_game: selectedGame,
@@ -61,7 +58,7 @@ export const CreateRoomPage: React.FC = () => {
         playerId: res.player_id,
         sessionToken: res.session_token,
         nickname: clean,
-        avatarId,
+        avatarId: res.avatar_id || 'tiger',
         savedAt: Date.now(),
       });
       navigate(`/room/${res.room_code}/lobby`);
@@ -78,26 +75,26 @@ export const CreateRoomPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
-        <div className="text-center mb-8">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/20 px-3.5 py-1 text-xs font-bold text-violet-300 mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+      <div className="mx-auto max-w-xl px-3.5 sm:px-4 py-5 sm:py-10">
+        <div className="text-center mb-5 sm:mb-7">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-bold text-amber-400 mb-2">
+            <Sparkles className="w-3.5 h-3.5" />
             {t('hostBadge')}
           </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold">{t('createRoomTitle')}</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1.5">{t('createRoomSub')}</p>
+          <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('createRoomTitle')}</h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">{t('createRoomSub')}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass-card rounded-[2rem] p-5 sm:p-8 space-y-6">
+        <form onSubmit={handleSubmit} className="glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-7 space-y-4 sm:space-y-5">
           {error && (
-            <div className="rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-sm font-semibold text-rose-300">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-rose-300">
               {error}
             </div>
           )}
 
-          {/* Nickname */}
+          {/* Nickname Only — Unique Avatar Auto-Assigned */}
           <div>
-            <label htmlFor="host-nick" className="block text-sm font-bold mb-2">
+            <label htmlFor="host-nick" className="block text-xs sm:text-sm font-bold mb-1.5">
               {t('yourNickname')}
             </label>
             <input
@@ -107,52 +104,22 @@ export const CreateRoomPage: React.FC = () => {
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               placeholder={t('nicknamePlaceholder')}
-              className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 text-base font-semibold outline-none focus:border-violet-400"
+              className="w-full rounded-xl sm:rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-sm sm:text-base font-semibold outline-none focus:border-amber-400"
               required
             />
-          </div>
-
-          {/* Avatar Picker */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-bold">{t('chooseAvatar')}</span>
-              <span className="text-xs font-semibold text-violet-400">
-                {pick(
-                  AVATARS.find((a) => a.id === avatarId)?.label_en || '',
-                  AVATARS.find((a) => a.id === avatarId)?.label_bn || ''
-                )}
-              </span>
-            </div>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
-              {AVATARS.map((av) => {
-                const selected = av.id === avatarId;
-                return (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => setAvatarId(av.id)}
-                    className={`flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-violet-600/30 ring-2 ring-violet-400 scale-105'
-                        : 'hover:bg-violet-500/10 opacity-80 hover:opacity-100'
-                    }`}
-                    title={pick(av.label_en, av.label_bn)}
-                  >
-                    <PlayerAvatar avatarId={av.id} size="sm" />
-                  </button>
-                );
-              })}
-            </div>
+            <p className="mt-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              ✨ {pick('A unique avatar will be auto-assigned for every player!', 'সবার জন্য আলাদা আলাদা অবতার অটোমেটিক সেট হয়ে যাবে!')}
+            </p>
           </div>
 
           {/* Player Limit */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label htmlFor="max-players" className="text-sm font-bold inline-flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-violet-400" />
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="max-players" className="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-amber-400" />
                 {t('playerLimit')}
               </label>
-              <span className="font-display text-xl font-bold text-violet-400">{maxPlayers}</span>
+              <span className="font-display text-lg sm:text-xl font-bold text-amber-400">{maxPlayers}</span>
             </div>
             <input
               id="max-players"
@@ -161,9 +128,9 @@ export const CreateRoomPage: React.FC = () => {
               max={20}
               value={maxPlayers}
               onChange={(e) => setMaxPlayers(Number(e.target.value))}
-              className="w-full accent-violet-500 cursor-pointer"
+              className="w-full cursor-pointer"
             />
-            <div className="flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+            <div className="flex justify-between text-[10px] font-semibold text-[var(--text-secondary)]">
               <span>2</span>
               <span>8</span>
               <span>14</span>
@@ -173,53 +140,55 @@ export const CreateRoomPage: React.FC = () => {
 
           {/* Privacy */}
           <div>
-            <span className="block text-sm font-bold mb-2">{t('roomPrivacy')}</span>
-            <div className="grid grid-cols-2 gap-3">
+            <span className="block text-xs sm:text-sm font-bold mb-1.5">{t('roomPrivacy')}</span>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setPrivacy('private')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3.5 text-sm font-bold cursor-pointer transition-all ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs sm:text-sm font-bold cursor-pointer transition-all ${
                   privacy === 'private'
-                    ? 'border-violet-400 bg-violet-600/20 text-violet-200'
+                    ? 'border-amber-400 bg-amber-500/15 text-[var(--text-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                 }`}
               >
-                <Lock className="w-4 h-4" />
-                <span>{t('privacyPrivate')}</span>
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('privacyPrivate')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPrivacy('public')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3.5 text-sm font-bold cursor-pointer transition-all ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs sm:text-sm font-bold cursor-pointer transition-all ${
                   privacy === 'public'
-                    ? 'border-emerald-400 bg-emerald-600/20 text-emerald-200'
+                    ? 'border-emerald-400 bg-emerald-500/15 text-[var(--text-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                 }`}
               >
-                <Globe className="w-4 h-4" />
-                <span>{t('privacyPublic')}</span>
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('privacyPublic')}</span>
               </button>
             </div>
           </div>
 
-          {/* Starting Game */}
+          {/* Starting Game (all 10 playable!) */}
           {playableGames.length > 0 && (
             <div>
-              <span className="block text-sm font-bold mb-2">{t('startingGame')}</span>
-              <div className="grid grid-cols-2 gap-2.5">
+              <span className="block text-xs sm:text-sm font-bold mb-1.5">{t('startingGame')}</span>
+              <div className="grid grid-cols-2 gap-2">
                 {playableGames.map((g) => (
                   <button
                     key={g.id}
                     type="button"
                     onClick={() => setSelectedGame(g.id)}
-                    className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+                    className={`rounded-xl sm:rounded-2xl border p-2.5 text-left transition-all cursor-pointer ${
                       selectedGame === g.id
                         ? 'border-amber-400 bg-amber-500/15'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-violet-400/50'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-amber-400/50'
                     }`}
                   >
-                    <div className="font-display font-bold text-sm">{pick(g.name_en, g.name_bn)}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
+                    <div className="font-display font-bold text-xs sm:text-sm truncate">
+                      {pick(g.name_en, g.name_bn)}
+                    </div>
+                    <div className="text-[10px] sm:text-[11px] text-[var(--text-secondary)]">
                       {g.min_players}–{g.max_players} {t('playersLabel')}
                     </div>
                   </button>

@@ -4,7 +4,6 @@ import jsQR from 'jsqr';
 import { Camera, CameraOff, QrCode, RefreshCw, Users } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { PartyButton } from '../components/ui/Primitives';
-import { AVATARS, PlayerAvatar } from '../lib/avatars';
 import { api, ApiError } from '../lib/api';
 import { saveRoomSession } from '../lib/session';
 import { useT } from '../store/usePrefsStore';
@@ -17,7 +16,6 @@ export const JoinRoomPage: React.FC = () => {
 
   const [roomCode, setRoomCode] = useState((searchParams.get('code') || '').toUpperCase().slice(0, 6));
   const [nickname, setNickname] = useState('');
-  const [avatarId, setAvatarId] = useState('mango');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,7 +60,7 @@ export const JoinRoomPage: React.FC = () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setScanError(
         pick(
-          'Camera scanning is unavailable in this browser. Point your phone camera directly at the QR code instead!',
+          'Camera scanning is unavailable here. Point your phone camera directly at the QR code instead!',
           'এই ব্রাউজারে ক্যামেরা স্ক্যান কাজ করছে না। সরাসরি ফোনের ক্যামেরা দিয়ে QR স্ক্যান করুন!'
         )
       );
@@ -139,13 +137,13 @@ export const JoinRoomPage: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await api.joinRoom(code, { nickname: cleanNick, avatar_id: avatarId });
+      const res = await api.joinRoom(code, { nickname: cleanNick });
       saveRoomSession({
         roomCode: res.room_code,
         playerId: res.player_id,
         sessionToken: res.session_token,
         nickname: cleanNick,
-        avatarId,
+        avatarId: res.avatar_id || 'mango',
         savedAt: Date.now(),
       });
       navigate(`/room/${res.room_code}/lobby`);
@@ -162,32 +160,32 @@ export const JoinRoomPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
-        <div className="text-center mb-8">
-          <h1 className="font-display text-3xl sm:text-4xl font-bold">{t('joinRoomTitle')}</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1.5">{t('joinRoomSub')}</p>
+      <div className="mx-auto max-w-4xl px-3.5 sm:px-4 py-5 sm:py-10">
+        <div className="text-center mb-5 sm:mb-7">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('joinRoomTitle')}</h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">{t('joinRoomSub')}</p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <form onSubmit={handleJoin} className="lg:col-span-7 glass-card rounded-[2rem] p-5 sm:p-7 space-y-5">
+        <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
+          <form onSubmit={handleJoin} className="lg:col-span-7 glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-7 space-y-4">
             {error && (
               <div
                 role="alert"
-                className="rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-sm font-semibold text-rose-300"
+                className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-rose-300"
               >
                 {error}
               </div>
             )}
 
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="join-code" className="text-sm font-bold">
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="join-code" className="text-xs sm:text-sm font-bold">
                   {t('roomCodeLabel')}
                 </label>
                 <button
                   type="button"
                   onClick={scanning ? stopScanner : startScanner}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500/15 px-3 py-1 text-xs font-bold text-violet-300 hover:bg-violet-500/25 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-400 hover:bg-amber-500/25 cursor-pointer"
                 >
                   {scanning ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
                   {scanning ? t('stopScan') : t('scanQr')}
@@ -200,29 +198,30 @@ export const JoinRoomPage: React.FC = () => {
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 placeholder="K7P9XZ"
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-4 text-center font-display text-3xl font-bold tracking-[0.28em] uppercase outline-none focus:border-violet-400"
+                className="w-full rounded-xl sm:rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-display text-2xl sm:text-3xl font-bold tracking-[0.26em] uppercase outline-none focus:border-amber-400"
                 required
               />
             </div>
 
             {scanError && (
-              <p className="text-xs font-semibold text-amber-300 bg-amber-500/10 rounded-xl px-3 py-2">
+              <p className="text-[11px] font-semibold text-amber-300 bg-amber-500/10 rounded-xl px-3 py-2">
                 {scanError}
               </p>
             )}
 
             {scanning && (
-              <div className="overflow-hidden rounded-2xl border border-violet-400/50 bg-black relative">
-                <video ref={videoRef} playsInline muted className="w-full h-56 object-cover" />
+              <div className="overflow-hidden rounded-2xl border border-amber-400/50 bg-black relative">
+                <video ref={videoRef} playsInline muted className="w-full h-48 object-cover" />
                 <canvas ref={canvasRef} className="hidden" />
                 <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                  <div className="w-40 h-40 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                  <div className="w-36 h-36 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
                 </div>
               </div>
             )}
 
+            {/* Name Only — Unique Avatar Auto-Assigned */}
             <div>
-              <label htmlFor="join-nick" className="block text-sm font-bold mb-2">
+              <label htmlFor="join-nick" className="block text-xs sm:text-sm font-bold mb-1.5">
                 {t('yourNickname')}
               </label>
               <input
@@ -232,30 +231,12 @@ export const JoinRoomPage: React.FC = () => {
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder={t('nicknamePlaceholder')}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 text-base font-semibold outline-none focus:border-violet-400"
+                className="w-full rounded-xl sm:rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-sm sm:text-base font-semibold outline-none focus:border-amber-400"
                 required
               />
-            </div>
-
-            <div>
-              <span className="block text-sm font-bold mb-2">{t('chooseAvatar')}</span>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                {AVATARS.map((av) => (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => setAvatarId(av.id)}
-                    className={`flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer ${
-                      avatarId === av.id
-                        ? 'bg-rose-500/25 ring-2 ring-rose-400 scale-105'
-                        : 'hover:bg-violet-500/10 opacity-80'
-                    }`}
-                    title={pick(av.label_en, av.label_bn)}
-                  >
-                    <PlayerAvatar avatarId={av.id} size="sm" />
-                  </button>
-                ))}
-              </div>
+              <p className="mt-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                ✨ {pick('A unique avatar is auto-assigned so nobody has the same one!', 'সবার জন্য আলাদা আলাদা অবতার অটোমেটিক যুক্ত হয়ে যাবে!')}
+              </p>
             </div>
 
             <PartyButton type="submit" size="lg" variant="coral" loading={submitting} className="w-full">
@@ -265,13 +246,13 @@ export const JoinRoomPage: React.FC = () => {
           </form>
 
           {/* Public Rooms Panel */}
-          <div className="lg:col-span-5 glass-card rounded-[2rem] p-5 sm:p-6 flex flex-col">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display text-xl font-bold">{t('publicRoomsTitle')}</h2>
+          <div className="lg:col-span-5 glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 flex flex-col">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-base sm:text-xl font-bold">{t('publicRoomsTitle')}</h2>
               <button
                 type="button"
                 onClick={fetchPublicRooms}
-                className="rounded-xl p-2 hover:bg-violet-500/15 cursor-pointer"
+                className="rounded-xl p-1.5 hover:bg-amber-500/15 cursor-pointer"
                 aria-label={t('refresh')}
               >
                 <RefreshCw className={`w-4 h-4 ${loadingPublic ? 'animate-spin' : ''}`} />
@@ -279,39 +260,39 @@ export const JoinRoomPage: React.FC = () => {
             </div>
 
             {loadingPublic ? (
-              <div className="space-y-3">
-                <div className="h-16 rounded-2xl bg-violet-500/10 animate-pulse" />
-                <div className="h-16 rounded-2xl bg-violet-500/10 animate-pulse" />
+              <div className="space-y-2.5">
+                <div className="h-14 rounded-xl bg-amber-500/10 animate-pulse" />
+                <div className="h-14 rounded-xl bg-amber-500/10 animate-pulse" />
               </div>
             ) : publicRooms.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center py-8">
-                <div className="text-4xl mb-2">🛋️</div>
-                <p className="text-sm text-[var(--text-secondary)] max-w-xs">{t('noPublicRooms')}</p>
-                <div className="mt-4">
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-6">
+                <div className="text-3xl mb-1.5">🛋️</div>
+                <p className="text-xs text-[var(--text-secondary)] max-w-xs">{t('noPublicRooms')}</p>
+                <div className="mt-3">
                   <PartyButton size="sm" variant="primary" onClick={() => navigate('/create-room')}>
                     {t('createRoom')}
                   </PartyButton>
                 </div>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {publicRooms.map((r) => (
                   <button
                     key={r.code}
                     type="button"
                     onClick={() => setRoomCode(r.code)}
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left hover:border-violet-400 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-left hover:border-amber-400 transition-colors cursor-pointer flex items-center justify-between gap-2.5"
                   >
                     <div className="min-w-0">
-                      <div className="font-display text-lg font-bold tracking-widest text-violet-400">
+                      <div className="font-display text-base font-bold tracking-widest text-amber-400">
                         {r.code}
                       </div>
-                      <div className="text-xs text-[var(--text-secondary)] truncate">
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
                         Host: {r.host_nickname} · {r.selected_game.replace(/_/g, ' ')}
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-xs font-bold text-emerald-300 shrink-0">
-                      <Users className="w-3.5 h-3.5" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300 shrink-0">
+                      <Users className="w-3 h-3" />
                       {r.player_count}/{r.max_players}
                     </span>
                   </button>

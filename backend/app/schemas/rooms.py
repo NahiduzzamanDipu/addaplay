@@ -36,14 +36,18 @@ def sanitize_nickname(value: str) -> str:
     return cleaned
 
 
-def sanitize_avatar(value: str) -> str:
+def sanitize_avatar(value: str | None) -> str | None:
+    if value is None:
+        return None
     cleaned = clean_text(value).lower()
-    return cleaned if cleaned in VALID_AVATAR_IDS else "tiger"
+    if not cleaned or cleaned == "auto":
+        return None
+    return cleaned if cleaned in VALID_AVATAR_IDS else None
 
 
 class CreateRoomRequest(BaseModel):
     nickname: str = Field(min_length=2, max_length=24)
-    avatar_id: str = Field(default="tiger", max_length=32)
+    avatar_id: str | None = Field(default=None, max_length=32)
     max_players: int = Field(default=10, ge=2, le=20)
     privacy: Literal["private", "public"] = "private"
     selected_game: str | None = Field(default="guess_the_spy", max_length=40)
@@ -55,13 +59,13 @@ class CreateRoomRequest(BaseModel):
 
     @field_validator("avatar_id", mode="before")
     @classmethod
-    def check_avatar(cls, value: str) -> str:
+    def check_avatar(cls, value: str | None) -> str | None:
         return sanitize_avatar(value)
 
 
 class JoinRoomRequest(BaseModel):
     nickname: str = Field(min_length=2, max_length=24)
-    avatar_id: str = Field(default="mango", max_length=32)
+    avatar_id: str | None = Field(default=None, max_length=32)
 
     @field_validator("nickname", mode="before")
     @classmethod
@@ -70,7 +74,7 @@ class JoinRoomRequest(BaseModel):
 
     @field_validator("avatar_id", mode="before")
     @classmethod
-    def check_avatar(cls, value: str) -> str:
+    def check_avatar(cls, value: str | None) -> str | None:
         return sanitize_avatar(value)
 
 

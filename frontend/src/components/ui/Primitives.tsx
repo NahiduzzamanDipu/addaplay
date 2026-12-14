@@ -31,9 +31,9 @@ export const PartyButton: React.FC<PartyButtonProps> = ({
   };
 
   const sizes: Record<string, string> = {
-    sm: 'px-3.5 py-2 text-sm rounded-xl min-h-[38px]',
-    md: 'px-5 py-3 text-base rounded-2xl min-h-[46px]',
-    lg: 'px-7 py-4 text-lg rounded-2xl min-h-[54px]',
+    sm: 'px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm rounded-xl min-h-[34px] sm:min-h-[38px]',
+    md: 'px-4 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base rounded-xl sm:rounded-2xl min-h-[42px] sm:min-h-[46px]',
+    lg: 'px-5 sm:px-7 py-3 sm:py-4 text-sm sm:text-lg rounded-xl sm:rounded-2xl min-h-[46px] sm:min-h-[54px]',
   };
 
   return (

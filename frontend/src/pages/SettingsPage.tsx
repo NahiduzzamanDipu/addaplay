@@ -125,17 +125,17 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:py-12 space-y-8">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold">{t('settingsTitle')}</h1>
+      <div className="mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-10 space-y-5 sm:space-y-8">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('settingsTitle')}</h1>
 
         {/* App Preferences */}
-        <div className="glass-card rounded-[2rem] p-6 grid gap-5 sm:grid-cols-2">
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 grid gap-4 sm:gap-5 sm:grid-cols-2">
           <div>
-            <div className="text-sm font-bold mb-2.5">{t('themeLabel')}</div>
+            <div className="text-xs sm:text-sm font-bold mb-2">{t('themeLabel')}</div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setTheme('dark')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3 text-xs font-bold cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
                   theme === 'dark'
                     ? 'border-violet-400 bg-violet-600/20'
                     : 'border-[var(--border-subtle)]'
@@ -146,7 +146,7 @@ export const SettingsPage: React.FC = () => {
               </button>
               <button
                 onClick={() => setTheme('light')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3 text-xs font-bold cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
                   theme === 'light'
                     ? 'border-amber-400 bg-amber-500/20'
                     : 'border-[var(--border-subtle)]'
@@ -159,22 +159,11 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           <div>
-            <div className="text-sm font-bold mb-2.5">{t('languageLabel')}</div>
+            <div className="text-xs sm:text-sm font-bold mb-2">{t('languageLabel')}</div>
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() => setLanguage('en')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3 text-xs font-bold cursor-pointer ${
-                  language === 'en'
-                    ? 'border-violet-400 bg-violet-600/20'
-                    : 'border-[var(--border-subtle)]'
-                }`}
-              >
-                <Languages className="w-4 h-4" />
-                English
-              </button>
-              <button
                 onClick={() => setLanguage('bn')}
-                className={`flex items-center justify-center gap-2 rounded-2xl border p-3 text-xs font-bold cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
                   language === 'bn'
                     ? 'border-emerald-400 bg-emerald-600/20'
                     : 'border-[var(--border-subtle)]'
@@ -183,11 +172,22 @@ export const SettingsPage: React.FC = () => {
                 <Languages className="w-4 h-4" />
                 বাংলা
               </button>
+              <button
+                onClick={() => setLanguage('en')}
+                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
+                  language === 'en'
+                    ? 'border-violet-400 bg-violet-600/20'
+                    : 'border-[var(--border-subtle)]'
+                }`}
+              >
+                <Languages className="w-4 h-4" />
+                English
+              </button>
             </div>
           </div>
 
-          <label className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] p-4 cursor-pointer">
-            <span className="inline-flex items-center gap-2 text-sm font-bold">
+          <label className="flex items-center justify-between rounded-xl sm:rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4 cursor-pointer">
+            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
               <Volume2 className="w-4 h-4 text-emerald-400" />
               {t('soundLabel')}
             </span>
@@ -195,12 +195,12 @@ export const SettingsPage: React.FC = () => {
               type="checkbox"
               checked={soundEnabled}
               onChange={(e) => setSoundEnabled(e.target.checked)}
-              className="h-5 w-5 accent-violet-500"
+              className="h-4 w-4 sm:h-5 sm:w-5 accent-violet-500"
             />
           </label>
 
-          <label className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] p-4 cursor-pointer">
-            <span className="inline-flex items-center gap-2 text-sm font-bold">
+          <label className="flex items-center justify-between rounded-xl sm:rounded-2xl border border-[var(--border-subtle)] p-3 sm:p-4 cursor-pointer">
+            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
               <Vibrate className="w-4 h-4 text-rose-400" />
               {t('hapticsLabel')}
             </span>
@@ -208,17 +208,17 @@ export const SettingsPage: React.FC = () => {
               type="checkbox"
               checked={hapticsEnabled}
               onChange={(e) => setHapticsEnabled(e.target.checked)}
-              className="h-5 w-5 accent-violet-500"
+              className="h-4 w-4 sm:h-5 sm:w-5 accent-violet-500"
             />
           </label>
         </div>
 
         {/* Custom Pack Studio */}
-        <div className="glass-card rounded-[2rem] p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
             <div>
-              <h2 className="font-display text-2xl font-bold">{t('packStudioTitle')}</h2>
-              <p className="text-xs text-[var(--text-secondary)] mt-1">{t('packStudioSub')}</p>
+              <h2 className="font-display text-lg sm:text-2xl font-bold">{t('packStudioTitle')}</h2>
+              <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] mt-0.5">{t('packStudioSub')}</p>
             </div>
             <PartyButton size="sm" variant="primary" onClick={() => setShowCreator((v) => !v)}>
               <Plus className="w-4 h-4" />

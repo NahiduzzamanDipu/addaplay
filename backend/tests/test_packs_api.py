@@ -31,6 +31,12 @@ def test_health_and_games_catalog(client):
         "imposter_word",
         "truth_or_dare",
         "most_likely_to",
+        "mafia",
+        "uno",
+        "charades",
+        "word_association",
+        "never_have_i_ever",
+        "gk_quiz",
     }
 
 

@@ -34,8 +34,10 @@ const LobbyInner: React.FC = () => {
   const packTypeForGame =
     room.selected_game === 'guess_the_spy' || room.selected_game === 'imposter_word'
       ? 'word_pairs'
-      : room.selected_game;
-  const matchingPacks = packs.filter((p) => p.game_type === packTypeForGame);
+      : room.selected_game === 'truth_or_dare' || room.selected_game === 'most_likely_to'
+      ? room.selected_game
+      : null;
+  const matchingPacks = packTypeForGame ? packs.filter((p) => p.game_type === packTypeForGame) : [];
 
   const handleCopyCode = async () => {
     try {
@@ -75,11 +77,11 @@ const LobbyInner: React.FC = () => {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
       {/* LEFT: Room Code + QR + Live Player Roster */}
-      <div className="lg:col-span-5 space-y-5">
-        <div className="glass-card rounded-[2rem] p-5 text-center space-y-4">
-          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-widest text-violet-400">
+      <div className="lg:col-span-5 space-y-4">
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 text-center space-y-3">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold uppercase tracking-widest text-violet-400">
             <span>{t('lobbyTitle')}</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300">
               <Users className="w-3.5 h-3.5" />
@@ -87,30 +89,30 @@ const LobbyInner: React.FC = () => {
             </span>
           </div>
 
-          <div className="font-display text-4xl sm:text-5xl font-bold tracking-[0.22em]">
+          <div className="font-display text-3xl sm:text-5xl font-bold tracking-[0.2em]">
             {room.code}
           </div>
 
-          <div className="mx-auto inline-flex rounded-3xl bg-white p-3.5 shadow-xl">
-            <QRCodeSVG value={joinUrl} size={148} level="M" />
+          <div className="mx-auto inline-flex rounded-2xl sm:rounded-3xl bg-white p-2.5 sm:p-3.5 shadow-xl">
+            <QRCodeSVG value={joinUrl} size={126} level="M" />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             <PartyButton size="sm" variant="secondary" onClick={handleCopyCode}>
-              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? t('copied') : t('copyCode')}
             </PartyButton>
             <PartyButton size="sm" variant="primary" onClick={handleShare}>
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-3.5 h-3.5" />
               {t('shareInvite')}
             </PartyButton>
           </div>
         </div>
 
         {/* Player Roster */}
-        <div className="glass-card rounded-[2rem] p-5 space-y-3.5">
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold">
+            <h2 className="font-display text-base sm:text-lg font-bold">
               {pick('Players in Room', 'রুমে যারা আছে')} ({players.length})
             </h2>
             <div className="flex gap-1">
@@ -119,7 +121,7 @@ const LobbyInner: React.FC = () => {
                   key={em}
                   type="button"
                   onClick={() => sendReaction(em)}
-                  className="rounded-xl bg-white/5 px-2 py-1 text-base hover:scale-110 transition-transform cursor-pointer"
+                  className="rounded-lg bg-white/5 px-1.5 py-0.5 text-sm sm:text-base hover:scale-110 transition-transform cursor-pointer"
                 >
                   {em}
                 </button>
@@ -127,21 +129,21 @@ const LobbyInner: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5 sm:space-y-2">
             {players.map((p) => (
               <div
                 key={p.id}
-                className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 transition-all ${
+                className={`flex items-center justify-between gap-2.5 rounded-xl sm:rounded-2xl border px-3 py-2 transition-all ${
                   p.id === you.id
                     ? 'border-violet-400/60 bg-violet-600/15'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div className="relative">
                     <PlayerAvatar avatarId={p.avatar_id} size="sm" highlight={p.is_host} />
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0B0719] ${
+                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0719] ${
                         p.connection_status === 'connected'
                           ? 'bg-emerald-400'
                           : p.connection_status === 'reconnecting'
@@ -151,22 +153,22 @@ const LobbyInner: React.FC = () => {
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-sm truncate">{p.nickname}</span>
+                    <div className="flex items-center gap-1">
+                      <span className="font-bold text-xs sm:text-sm truncate">{p.nickname}</span>
                       {p.id === you.id && (
-                        <span className="rounded-md bg-violet-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-300">
+                        <span className="rounded-md bg-violet-500/25 px-1.5 py-0.5 text-[9px] font-extrabold text-violet-300">
                           {t('youBadge')}
                         </span>
                       )}
                       {p.is_host && (
-                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                          <Crown className="w-3 h-3" />
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300">
+                          <Crown className="w-2.5 h-2.5" />
                           {t('hostBadge')}
                         </span>
                       )}
                     </div>
                     {p.score > 0 && (
-                      <div className="text-[11px] font-semibold text-amber-400">
+                      <div className="text-[10px] font-semibold text-amber-400">
                         {p.score} pts
                       </div>
                     )}
@@ -174,7 +176,7 @@ const LobbyInner: React.FC = () => {
                 </div>
 
                 <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                     p.ready
                       ? 'bg-emerald-500/20 text-emerald-300'
                       : 'bg-white/10 text-[var(--text-secondary)]'
@@ -188,7 +190,7 @@ const LobbyInner: React.FC = () => {
 
           {!you.is_host && (
             <PartyButton
-              size="lg"
+              size="md"
               variant={you.ready ? 'emerald' : 'coral'}
               className="w-full mt-2"
               onClick={() => send('toggle_ready', { ready: !you.ready })}
@@ -199,19 +201,21 @@ const LobbyInner: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT: Game Picker + Dynamic Game Settings + Start CTA */}
-      <div className="lg:col-span-7 space-y-5">
-        <div className="glass-card rounded-[2rem] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl font-bold">{t('selectGame')}</h2>
+      {/* RIGHT: Game Picker (All 10 Playable!) + Dynamic Game Settings + Start CTA */}
+      <div className="lg:col-span-7 space-y-4">
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg sm:text-2xl font-bold">
+              {t('selectGame')} <span className="text-xs font-semibold text-amber-400">({playableGames.length})</span>
+            </h2>
             {!you.is_host && (
-              <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                {pick('Host chooses the game', 'হোস্ট খেলা নির্বাচন করবেন')}
+              <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                {pick('Host chooses', 'হোস্ট বেছে নেবেন')}
               </span>
             )}
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {playableGames.map((g) => {
               const selected = room.selected_game === g.id;
               return (
@@ -220,22 +224,22 @@ const LobbyInner: React.FC = () => {
                   type="button"
                   disabled={!you.is_host}
                   onClick={() => send('host_select_game', { game_id: g.id })}
-                  className={`rounded-3xl border-2 p-3 text-left transition-all ${
+                  className={`rounded-2xl border-2 p-2 sm:p-2.5 text-left transition-all ${
                     selected
-                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      ? 'border-amber-400 bg-amber-500/10 shadow-md shadow-amber-500/10'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-violet-400/50'
                   } ${you.is_host ? 'cursor-pointer' : 'cursor-default'}`}
                 >
-                  <GameArtwork gameId={g.id} className="w-full h-24 mb-2.5" />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display font-bold text-base">
+                  <GameArtwork gameId={g.id} className="w-full h-14 sm:h-20 mb-1.5 sm:mb-2" />
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-display font-bold text-xs sm:text-sm truncate">
                       {pick(g.name_en, g.name_bn)}
                     </span>
-                    <span className="text-[11px] font-bold text-violet-400">
+                    <span className="text-[10px] font-bold text-violet-400 shrink-0">
                       {g.min_players}–{g.max_players}p
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--text-secondary)] line-clamp-2 mt-1">
+                  <p className="text-[10px] sm:text-xs text-[var(--text-secondary)] line-clamp-1 sm:line-clamp-2 mt-0.5">
                     {pick(g.tagline_en, g.tagline_bn)}
                   </p>
                 </button>
@@ -245,44 +249,46 @@ const LobbyInner: React.FC = () => {
         </div>
 
         {/* Dynamic Game Settings Panel */}
-        <div className="glass-card rounded-[2rem] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2 font-display text-xl font-bold">
-            <Sliders className="w-5 h-5 text-violet-400" />
+        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 space-y-3.5">
+          <div className="flex items-center gap-2 font-display text-base sm:text-xl font-bold">
+            <Sliders className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
             {t('gameSettings')}
           </div>
 
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {/* Pack selector (shared by all 4 games!) */}
-            <div>
-              <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
-                {pick('Word / Question Pack', 'শব্দ / প্রশ্ন প্যাক')}
-              </label>
-              <select
-                disabled={!you.is_host}
-                value={String(settings.pack_id || 'random')}
-                onChange={(e) => updateSetting('pack_id', e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
-              >
-                <option value="random">{pick('Random Mix (All BD Packs)', 'সব প্যাকের মিক্স')}</option>
-                {matchingPacks.map((pk) => (
-                  <option key={pk.id} value={pk.id}>
-                    {pick(pk.title_en, pk.title_bn)} ({pk.item_count})
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid gap-3 grid-cols-2">
+            {/* Pack selector (for pack-backed games only) */}
+            {packTypeForGame && (
+              <div className="col-span-2 sm:col-span-1">
+                <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                  {pick('Word / Question Pack', 'শব্দ / প্রশ্ন প্যাক')}
+                </label>
+                <select
+                  disabled={!you.is_host}
+                  value={String(settings.pack_id || 'random')}
+                  onChange={(e) => updateSetting('pack_id', e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                >
+                  <option value="random">{pick('Random Mix (All BD Packs)', 'সব প্যাকের মিক্স')}</option>
+                  {matchingPacks.map((pk) => (
+                    <option key={pk.id} value={pk.id}>
+                      {pick(pk.title_en, pk.title_bn)} ({pk.item_count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {room.selected_game === 'guess_the_spy' && (
               <>
                 <div>
-                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Number of Spies', 'স্পাই সংখ্যা')}
                   </label>
                   <select
                     disabled={!you.is_host}
                     value={Number(settings.spy_count || 1)}
                     onChange={(e) => updateSetting('spy_count', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
                     <option value={1}>1 {pick('Spy', 'জন স্পাই')}</option>
                     {players.length >= 5 && <option value={2}>2 {pick('Spies', 'জন স্পাই')}</option>}
@@ -291,14 +297,14 @@ const LobbyInner: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Word Difficulty', 'শব্দের কঠিনতা')}
                   </label>
                   <select
                     disabled={!you.is_host}
                     value={String(settings.difficulty || 'mixed')}
                     onChange={(e) => updateSetting('difficulty', e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
                     <option value="mixed">{pick('Mixed', 'মিশ্র')}</option>
                     <option value="easy">{pick('Easy', 'সহজ')}</option>
@@ -308,14 +314,14 @@ const LobbyInner: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Hint Turn Timer', 'হিন্ট টাইমার')}
                   </label>
                   <select
                     disabled={!you.is_host}
                     value={Number(settings.turn_timer_seconds ?? 30)}
                     onChange={(e) => updateSetting('turn_timer_seconds', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
                     <option value={0}>{pick('No Timer', 'টাইমার নেই')}</option>
                     <option value={15}>15s</option>
@@ -325,14 +331,14 @@ const LobbyInner: React.FC = () => {
                   </select>
                 </div>
 
-                <label className="sm:col-span-2 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold">
+                <label className="col-span-2 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs sm:text-sm font-semibold">
                   <span>{pick('Spy Last Chance Guess if Caught', 'ধরা পড়লে স্পাইয়ের শেষ অনুমান সুযোগ')}</span>
                   <input
                     type="checkbox"
                     disabled={!you.is_host}
                     checked={settings.allow_spy_last_guess !== false}
                     onChange={(e) => updateSetting('allow_spy_last_guess', e.target.checked)}
-                    className="h-5 w-5 accent-violet-500"
+                    className="h-4 w-4 sm:h-5 sm:w-5 accent-violet-500"
                   />
                 </label>
               </>
@@ -341,14 +347,14 @@ const LobbyInner: React.FC = () => {
             {room.selected_game === 'imposter_word' && (
               <>
                 <div>
-                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Total Rounds', 'মোট রাউন্ড')}
                   </label>
                   <select
                     disabled={!you.is_host}
                     value={Number(settings.total_rounds || 3)}
                     onChange={(e) => updateSetting('total_rounds', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
                     {[1, 3, 5].map((r) => (
                       <option key={r} value={r}>
@@ -358,32 +364,34 @@ const LobbyInner: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
-                    {pick('Imposters per Round', 'ইম্পোস্টার সংখ্যা')}
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Imposters', 'ইম্পোস্টার')}
                   </label>
                   <select
                     disabled={!you.is_host}
                     value={Number(settings.imposter_count || 1)}
                     onChange={(e) => updateSetting('imposter_count', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
-                    <option value={1}>1 Imposter</option>
-                    {players.length >= 5 && <option value={2}>2 Imposters</option>}
+                    <option value={1}>1 {pick('Imposter', 'জন')}</option>
+                    {players.length >= 5 && <option value={2}>2 {pick('Imposters', 'জন')}</option>}
                   </select>
                 </div>
               </>
             )}
 
-            {(room.selected_game === 'truth_or_dare' || room.selected_game === 'most_likely_to') && (
-              <div>
-                <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
+            {(room.selected_game === 'truth_or_dare' ||
+              room.selected_game === 'most_likely_to' ||
+              room.selected_game === 'never_have_i_ever') && (
+              <div className={room.selected_game === 'truth_or_dare' ? 'col-span-2 sm:col-span-1' : ''}>
+                <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                   {pick('Bangladeshi Party Mode', 'আড্ডার মুড')}
                 </label>
                 <select
                   disabled={!you.is_host}
-                  value={String(settings.cultural_mode || 'family_friendly')}
+                  value={String(settings.cultural_mode || (room.selected_game === 'never_have_i_ever' ? 'all' : 'family_friendly'))}
                   onChange={(e) => updateSetting('cultural_mode', e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                 >
                   <option value="all">{pick('All Modes Mixed', 'সব মুড মিক্স')}</option>
                   <option value="family_friendly">{t('modeFamily')}</option>
@@ -395,29 +403,206 @@ const LobbyInner: React.FC = () => {
               </div>
             )}
 
-            {room.selected_game === 'most_likely_to' && (
+            {(room.selected_game === 'most_likely_to' || room.selected_game === 'never_have_i_ever') && (
               <div>
-                <label className="block text-xs font-bold mb-1.5 text-[var(--text-secondary)]">
-                  {pick('Number of Questions', 'প্রশ্নের সংখ্যা')}
+                <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                  {pick('Total Rounds', 'মোট রাউন্ড')}
                 </label>
                 <select
                   disabled={!you.is_host}
                   value={Number(settings.total_rounds || 8)}
                   onChange={(e) => updateSetting('total_rounds', Number(e.target.value))}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm font-semibold disabled:opacity-70"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                 >
                   {[5, 8, 10, 15].map((n) => (
                     <option key={n} value={n}>
-                      {n} {pick('Questions', 'টি প্রশ্ন')}
+                      {n} {pick('Rounds', 'রাউন্ড')}
                     </option>
                   ))}
                 </select>
               </div>
             )}
+
+            {room.selected_game === 'mafia' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Mafia Count', 'মাফিয়া সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.mafia_count || 1)}
+                    onChange={(e) => updateSetting('mafia_count', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={1}>1 {pick('Mafia', 'জন মাফিয়া')}</option>
+                    {players.length >= 7 && <option value={2}>2 {pick('Mafia', 'জন মাফিয়া')}</option>}
+                    {players.length >= 11 && <option value={3}>3 {pick('Mafia', 'জন মাফিয়া')}</option>}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Night Timer', 'রাতের সময়')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.night_seconds || 35)}
+                    onChange={(e) => updateSetting('night_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[25, 35, 45, 60].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'uno' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Starting Cards', 'শুরুর কার্ড')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.starting_cards || 7)}
+                    onChange={(e) => updateSetting('starting_cards', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[5, 7, 9].map((c) => (
+                      <option key={c} value={c}>{c} {pick('Cards', 'টি কার্ড')}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Turn Timer', 'টার্ন টাইমার')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.turn_seconds || 30)}
+                    onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[15, 25, 30, 45].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'charades' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Round Timer', 'অভিনয়ের সময়')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.round_seconds || 60)}
+                    onChange={(e) => updateSetting('round_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[45, 60, 90].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Turns per Team', 'প্রতি দলের পালা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.turns_per_team || 2)}
+                    onChange={(e) => updateSetting('turns_per_team', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>{n} {pick('Turns', 'বার')}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'word_association' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Seconds per Turn', 'প্রতি চালের সময়')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.turn_seconds || 12)}
+                    onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[8, 12, 15, 20].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Player Lives', 'লাইফ সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.lives || 2)}
+                    onChange={(e) => updateSetting('lives', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[1, 2, 3].map((l) => (
+                      <option key={l} value={l}>{l} ❤️ {pick('Lives', 'লাইফ')}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'gk_quiz' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Quiz Category', 'কুইজ ক্যাটাগরি')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.category || 'all')}
+                    onChange={(e) => updateSetting('category', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="all">{pick('All Topics Mixed', 'সব বিষয় মিক্স')}</option>
+                    <option value="bangladesh">{pick('Bangladesh', 'বাংলাদেশ')}</option>
+                    <option value="cricket">{pick('BD Cricket', 'বাংলাদেশ ক্রিকেট')}</option>
+                    <option value="culture">{pick('Culture & Food', 'সংস্কৃতি ও খাবার')}</option>
+                    <option value="world">{pick('World Trivia', 'বিশ্ব সাধারণ জ্ঞান')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Total Questions', 'প্রশ্নের সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.total_questions || 8)}
+                    onChange={(e) => updateSetting('total_questions', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[5, 8, 10, 15].map((q) => (
+                      <option key={q} value={q}>{q} {pick('Questions', 'টি প্রশ্ন')}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
           </div>
 
           {you.is_host ? (
-            <div className="pt-2">
+            <div className="pt-1">
               <PartyButton
                 size="lg"
                 variant="emerald"
@@ -425,14 +610,14 @@ const LobbyInner: React.FC = () => {
                 disabled={!canStart}
                 onClick={() => send('host_start_game')}
               >
-                <Play className="w-5 h-5 fill-current" />
+                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
                 {canStart
                   ? `${t('startGameBtn')} · ${pick(activeGame?.name_en || '', activeGame?.name_bn || '')}`
                   : t('needMorePlayers', { min: minPlayers })}
               </PartyButton>
             </div>
           ) : (
-            <div className="rounded-2xl bg-violet-500/10 border border-violet-400/30 p-3.5 text-center text-sm font-semibold text-violet-300">
+            <div className="rounded-xl bg-violet-500/10 border border-violet-400/30 p-3 text-center text-xs sm:text-sm font-semibold text-violet-300">
               {pick('Waiting for the Host to start the game...', 'হোস্ট খেলা শুরু করা পর্যন্ত অপেক্ষা করুন...')}
             </div>
           )}

@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db.models import MatchHistory, MatchPlayerScore, RoomRecord
 from app.games.base import BaseGameEngine, EngineTransition, GameError, RoomPlayer, TimerSpec
 from app.games.registry import GAME_REGISTRY
-from app.schemas.rooms import ROOM_CODE_RE, sanitize_avatar, sanitize_nickname
+from app.schemas.rooms import ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
 from app.services import pack_service
 from app.services.state_store import RoomStateStore
 
@@ -199,10 +199,27 @@ class RoomManager:
             )
         return room, room.players[player_id]
 
+    def _pick_unique_avatar(
+        self, used_avatars: list[str], requested: str | None = None
+    ) -> str:
+        sanitized = sanitize_avatar(requested)
+        if sanitized is not None and sanitized not in used_avatars:
+            return sanitized
+        available = sorted(VALID_AVATAR_IDS - set(used_avatars))
+        if available:
+            return secrets.choice(available)
+        if sanitized is not None:
+            return sanitized
+        # If room has >16 players, pick among the least-used avatars
+        counts = {av: used_avatars.count(av) for av in VALID_AVATAR_IDS}
+        min_count = min(counts.values())
+        least_used = [av for av, cnt in counts.items() if cnt == min_count]
+        return secrets.choice(least_used)
+
     async def create_room(
         self,
         nickname: str,
-        avatar_id: str,
+        avatar_id: str | None,
         max_players: int,
         privacy: str,
         selected_game: str | None = "guess_the_spy",
@@ -226,10 +243,11 @@ class RoomManager:
 
             player_id = str(uuid.uuid4())
             token = secrets.token_urlsafe(32)
+            assigned_avatar = self._pick_unique_avatar([], avatar_id)
             host = RoomPlayer(
                 id=player_id,
                 nickname=sanitize_nickname(nickname),
-                avatar_id=sanitize_avatar(avatar_id),
+                avatar_id=assigned_avatar,
                 is_host=True,
                 ready=True,
                 connection_status="connected",
@@ -267,6 +285,7 @@ class RoomManager:
         return {
             "room_code": code,
             "player_id": player_id,
+            "avatar_id": host.avatar_id,
             "session_token": token,
             "is_host": True,
             "room": room.to_room_summary(),
@@ -302,10 +321,9 @@ class RoomManager:
                 )
         return result
 
-    async def join_room(self, raw_code: str, nickname: str, avatar_id: str) -> dict[str, Any]:
+    async def join_room(self, raw_code: str, nickname: str, avatar_id: str | None = None) -> dict[str, Any]:
         room = self.get_room_or_raise(raw_code)
         clean_nick = sanitize_nickname(nickname)
-        clean_avatar = sanitize_avatar(avatar_id)
 
         async with room.lock:
             if room.status == "closed":
@@ -340,10 +358,12 @@ class RoomManager:
 
             player_id = str(uuid.uuid4())
             token = secrets.token_urlsafe(32)
+            used_avatars = [p.avatar_id for p in room.players.values()]
+            assigned_avatar = self._pick_unique_avatar(used_avatars, avatar_id)
             player = RoomPlayer(
                 id=player_id,
                 nickname=clean_nick,
-                avatar_id=clean_avatar,
+                avatar_id=assigned_avatar,
                 is_host=False,
                 ready=False,
                 connection_status="connected",
@@ -365,6 +385,7 @@ class RoomManager:
             return {
                 "room_code": room.code,
                 "player_id": player_id,
+                "avatar_id": player.avatar_id,
                 "session_token": token,
                 "is_host": False,
                 "room": room.to_room_summary(),
@@ -600,7 +621,10 @@ class RoomManager:
                 await self._broadcast_lobby_locked(room)
 
             elif msg_type == "update_avatar":
-                player.avatar_id = sanitize_avatar(str(payload.get("avatar_id", player.avatar_id)))
+                used = [p.avatar_id for pid, p in room.players.items() if pid != player_id]
+                player.avatar_id = self._pick_unique_avatar(
+                    used, str(payload.get("avatar_id", ""))
+                )
                 await self._broadcast_lobby_locked(room)
 
             elif msg_type == "leave_room":

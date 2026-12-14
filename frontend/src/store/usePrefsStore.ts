@@ -16,7 +16,7 @@ interface PrefsState {
   setHapticsEnabled: (enabled: boolean) => void;
 }
 
-const PREFS_KEY = 'addaplay_prefs_v1';
+const PREFS_KEY = 'addaplay_prefs_v2';
 
 function loadInitial(): Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' | 'hapticsEnabled'> {
   try {
@@ -25,7 +25,7 @@ function loadInitial(): Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' |
       const parsed = JSON.parse(raw);
       return {
         theme: parsed.theme === 'light' ? 'light' : 'dark',
-        language: parsed.language === 'bn' ? 'bn' : 'en',
+        language: parsed.language === 'en' ? 'en' : 'bn',
         soundEnabled: parsed.soundEnabled !== false,
         hapticsEnabled: parsed.hapticsEnabled !== false,
       };
@@ -33,7 +33,7 @@ function loadInitial(): Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' |
   } catch {
     // Default
   }
-  return { theme: 'dark', language: 'en', soundEnabled: true, hapticsEnabled: true };
+  return { theme: 'dark', language: 'bn', soundEnabled: true, hapticsEnabled: true };
 }
 
 function applyThemeDom(theme: ThemeMode): void {
@@ -45,8 +45,14 @@ function applyThemeDom(theme: ThemeMode): void {
   }
 }
 
+function applyLangDom(language: Language): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = language;
+}
+
 const initial = loadInitial();
 applyThemeDom(initial.theme);
+applyLangDom(initial.language);
 soundEngine.enabled = initial.soundEnabled;
 soundEngine.hapticsEnabled = initial.hapticsEnabled;
 
@@ -70,6 +76,7 @@ export const usePrefsStore = create<PrefsState>((set, get) => ({
     get().setTheme(next);
   },
   setLanguage: (language) => {
+    applyLangDom(language);
     set({ language });
     persist({ ...get(), language });
   },

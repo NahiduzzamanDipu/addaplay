@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { GuessTheSpyArena } from './components/games/guess-the-spy/GuessTheSpyArena';
 import { translate } from './i18n/translations';
+import { usePrefsStore } from './store/usePrefsStore';
 
 describe('AddaPlay Frontend Core', () => {
-  it('translates hero copy between English and Bangla', () => {
-    expect(translate('en', 'heroTitle')).toBe('Your Adda. Your People. Endless Games.');
+  it('defaults to Bangla language and allows switching to English', () => {
+    expect(usePrefsStore.getState().language).toBe('bn');
     expect(translate('bn', 'heroTitle')).toContain('তোমার আড্ডা');
+    expect(translate('en', 'heroTitle')).toBe('Your Adda. Your People. Endless Games.');
   });
 
   it('hides secret spy word behind privacy shield until player taps peek', () => {
+    usePrefsStore.getState().setLanguage('bn');
     const sendAction = vi.fn();
     render(
       <GuessTheSpyArena
@@ -48,16 +51,17 @@ describe('AddaPlay Frontend Core', () => {
     );
 
     // Privacy shield active initially: secret word MUST NOT be visible!
+    expect(screen.queryByText('কাঁঠাল')).toBeNull();
     expect(screen.queryByText('Jackfruit')).toBeNull();
 
-    // Tap to peek reveals Spy word and Spy dossier badge
-    const peekButtons = screen.getAllByText(/Hold or Tap to Peek Secret Card/i);
+    // Tap to peek reveals Spy word and Spy dossier badge in Bangla
+    const peekButtons = screen.getAllByText(/গোপন কার্ড দেখতে ট্যাপ করুন/i);
     fireEvent.click(peekButtons[0]);
-    expect(screen.getByText('Jackfruit')).toBeTruthy();
-    expect(screen.getByText(/TOP SECRET/i)).toBeTruthy();
+    expect(screen.getByText('কাঁঠাল')).toBeTruthy();
+    expect(screen.getByText(/গোপন মিশন/i)).toBeTruthy();
 
     // Confirm word sends action and re-hides card
-    fireEvent.click(screen.getByText(/Memorized My Word/i));
+    fireEvent.click(screen.getByText(/শব্দ মনে রেখেছি/i));
     expect(sendAction).toHaveBeenCalledWith('confirm_word');
   });
 });

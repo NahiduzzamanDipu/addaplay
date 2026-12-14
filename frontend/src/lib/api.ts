@@ -57,7 +57,7 @@ export const api = {
 
   createRoom: (body: {
     nickname: string;
-    avatar_id: string;
+    avatar_id?: string;
     max_players: number;
     privacy: 'private' | 'public';
     selected_game: string;
@@ -65,6 +65,7 @@ export const api = {
     request<{
       room_code: string;
       player_id: string;
+      avatar_id: string;
       session_token: string;
       is_host: boolean;
     }>('/api/v1/rooms', {
@@ -80,10 +81,11 @@ export const api = {
       `/api/v1/rooms/${encodeURIComponent(code.trim().toUpperCase())}`
     ),
 
-  joinRoom: (code: string, body: { nickname: string; avatar_id: string }) =>
+  joinRoom: (code: string, body: { nickname: string; avatar_id?: string }) =>
     request<{
       room_code: string;
       player_id: string;
+      avatar_id: string;
       session_token: string;
       is_host: boolean;
     }>(`/api/v1/rooms/${encodeURIComponent(code.trim().toUpperCase())}/join`, {

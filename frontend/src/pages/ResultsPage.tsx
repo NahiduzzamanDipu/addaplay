@@ -43,25 +43,25 @@ const ResultsInner: React.FC = () => {
   const playerMap = Object.fromEntries(players.map((p) => [p.id, p]));
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 max-w-3xl mx-auto">
       {/* Winner Hero Card */}
       <motion.div
         initial={{ opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="rounded-[2rem] border-2 border-amber-400/60 bg-gradient-to-br from-violet-900 via-purple-900 to-rose-900 p-7 sm:p-9 text-center text-white shadow-2xl space-y-3"
+        className="rounded-2xl sm:rounded-[2rem] border-2 border-amber-400/60 bg-gradient-to-br from-violet-900 via-purple-900 to-rose-900 p-5 sm:p-9 text-center text-white shadow-2xl space-y-2.5 sm:space-y-3"
       >
-        <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-400/20 border border-amber-300/50">
-          <Trophy className="w-9 h-9 text-amber-300" />
+        <div className="mx-auto inline-flex h-12 w-12 sm:h-16 sm:w-16 items-center justify-center rounded-2xl sm:rounded-3xl bg-amber-400/20 border border-amber-300/50">
+          <Trophy className="w-6 h-6 sm:w-9 sm:h-9 text-amber-300" />
         </div>
-        <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-amber-300">
+        <p className="text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
           {t('resultsTitle')} · {Number(results.rounds_played || 1)}{' '}
           {pick('Rounds', 'রাউন্ড')}
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold leading-tight">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold leading-tight">
           {pick(String(results.winner_summary_en || ''), String(results.winner_summary_bn || ''))}
         </h1>
         {(Boolean(results.funny_message_en) || Boolean(results.funny_message_bn)) && (
-          <p className="text-sm text-purple-100/90 max-w-lg mx-auto">
+          <p className="text-xs sm:text-sm text-purple-100/90 max-w-lg mx-auto">
             {pick(String(results.funny_message_en || ''), String(results.funny_message_bn || ''))}
           </p>
         )}
