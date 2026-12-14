@@ -1,27 +1,48 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
 from app.db.models import MatchHistory
+from app.games.base import GameError
+from app.services.rate_limiter import enforce_ip_rate_limit
+from app.services.room_manager import RoomManager
 
 router = APIRouter(prefix="/api/v1/rooms", tags=["history"])
 
 
 @router.get("/{room_code}/history")
-async def get_room_history(room_code: str, session: AsyncSession = Depends(get_db)) -> dict:
-    code = room_code.strip().upper()
+async def get_room_history(
+    room_code: str,
+    request: Request,
+    x_player_token: str | None = Header(default=None, alias="X-Player-Token"),
+    session: AsyncSession = Depends(get_db),
+) -> dict:
+    enforce_ip_rate_limit(request, scope="room_history", rate_per_min=30, burst=15)
+    manager: RoomManager = request.app.state.room_manager
+    try:
+        room, _ = manager.authenticate_token(room_code, x_player_token)
+    except GameError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={
+                "code": exc.code,
+                "message_en": exc.message_en,
+                "message_bn": exc.message_bn,
+            },
+        )
+
     stmt = (
         select(MatchHistory)
-        .where(MatchHistory.room_code == code)
+        .where(MatchHistory.room_code == room.code)
         .order_by(MatchHistory.ended_at.desc())
         .limit(25)
     )
     rows = (await session.scalars(stmt)).all()
     return {
-        "room_code": code,
+        "room_code": room.code,
         "matches": [
             {
                 "id": row.id,

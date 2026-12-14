@@ -347,8 +347,14 @@ def test_guess_the_spy_websocket_privacy_reconnect_and_history(client):
         assert results_sync["payload"]["results"]["common_word_en"] == common_word_en
         assert results_sync["payload"]["results"]["spy_word_en"] == spy_word_en
 
-    # Assert — Match history persisted to database
-    history_res = client.get(f"/api/v1/rooms/{code}/history")
+    # Assert — Unauthenticated room history is blocked (401); authenticated succeeds
+    unauth_history = client.get(f"/api/v1/rooms/{code}/history")
+    assert unauth_history.status_code == 401
+
+    history_res = client.get(
+        f"/api/v1/rooms/{code}/history",
+        headers={"X-Player-Token": p1["session_token"]},
+    )
     assert history_res.status_code == 200
     matches = history_res.json()["matches"]
     assert len(matches) == 1

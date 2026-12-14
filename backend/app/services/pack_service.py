@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ContentPack, PromptItem, WordPair
@@ -29,7 +30,8 @@ def serialize_pack(pack: ContentPack, creator_token_hash: str | None = None) -> 
     can_edit = (
         not pack.is_builtin
         and creator_token_hash is not None
-        and pack.owner_token_hash == creator_token_hash
+        and pack.owner_token_hash is not None
+        and hmac.compare_digest(pack.owner_token_hash, creator_token_hash)
     )
     return {
         "id": pack.id,
@@ -93,6 +95,7 @@ async def create_pack(
     session: AsyncSession,
     payload: PackCreateRequest,
     creator_token: str | None,
+    max_custom_packs: int = 200,
 ) -> dict[str, Any]:
     token_hash = hash_creator_token(creator_token)
     if not token_hash:
@@ -102,6 +105,19 @@ async def create_pack(
                 "code": "MISSING_CREATOR_TOKEN",
                 "message_en": "X-Creator-Token header is required to create a custom pack.",
                 "message_bn": "কাস্টম প্যাক তৈরি করতে X-Creator-Token প্রয়োজন।",
+            },
+        )
+
+    custom_count = await session.scalar(
+        select(func.count()).select_from(ContentPack).where(ContentPack.is_builtin.is_(False))
+    )
+    if (custom_count or 0) >= max_custom_packs:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "PACK_LIMIT_REACHED",
+                "message_en": "Custom pack storage limit reached on this server.",
+                "message_bn": "এই সার্ভারে কাস্টম প্যাকের সর্বোচ্চ সীমা পূর্ণ হয়েছে।",
             },
         )
 
@@ -196,7 +212,7 @@ async def update_pack(
                 "message_bn": "বিল্ট-ইন আড্ডাপ্লে প্যাক পরিবর্তন করা যাবে না।",
             },
         )
-    if not token_hash or pack.owner_token_hash != token_hash:
+    if not token_hash or not pack.owner_token_hash or not hmac.compare_digest(pack.owner_token_hash, token_hash):
         raise HTTPException(
             status_code=403,
             detail={
@@ -280,7 +296,7 @@ async def delete_pack(
                 "message_bn": "বিল্ট-ইন আড্ডাপ্লে প্যাক মুছে ফেলা যাবে না।",
             },
         )
-    if not token_hash or pack.owner_token_hash != token_hash:
+    if not token_hash or not pack.owner_token_hash or not hmac.compare_digest(pack.owner_token_hash, token_hash):
         raise HTTPException(
             status_code=403,
             detail={

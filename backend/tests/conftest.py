@@ -20,6 +20,7 @@ def test_settings(tmp_path: Path) -> Settings:
         host_reconnect_grace_seconds=0.2,
         room_idle_ttl_seconds=5.0,
         countdown_seconds=0.05,
+        enable_rate_limiting=False,
         frontend_dist_dir=str(tmp_path / "no_dist"),
     )
 

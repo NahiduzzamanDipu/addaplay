@@ -25,7 +25,10 @@ class Settings(BaseSettings):
     room_idle_ttl_seconds: float = 600.0
     countdown_seconds: float = 3.0
     max_rooms: int = 500
+    max_custom_packs: int = 200
     max_ws_payload_bytes: int = 8192
+    max_http_body_bytes: int = 131072  # 128 KB
+    enable_rate_limiting: bool = True
 
     frontend_dist_dir: str = "../frontend/dist"
 

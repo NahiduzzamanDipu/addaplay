@@ -4,6 +4,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, status
 
 from app.games.base import GameError
 from app.schemas.rooms import CreateRoomRequest, JoinRoomRequest
+from app.services.rate_limiter import enforce_ip_rate_limit
 from app.services.room_manager import RoomManager
 
 router = APIRouter(prefix="/api/v1/rooms", tags=["rooms"])
@@ -26,6 +27,7 @@ def _raise_http(exc: GameError) -> None:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_room(payload: CreateRoomRequest, request: Request) -> dict:
+    enforce_ip_rate_limit(request, scope="create_room", rate_per_min=10, burst=5)
     try:
         return await _manager(request).create_room(
             nickname=payload.nickname,
@@ -40,12 +42,14 @@ async def create_room(payload: CreateRoomRequest, request: Request) -> dict:
 
 @router.get("/public")
 async def list_public_rooms(request: Request) -> dict:
+    enforce_ip_rate_limit(request, scope="list_public", rate_per_min=60, burst=20)
     rooms = await _manager(request).list_public_rooms()
     return {"rooms": rooms, "total": len(rooms)}
 
 
 @router.get("/{room_code}")
 async def inspect_room(room_code: str, request: Request) -> dict:
+    enforce_ip_rate_limit(request, scope="inspect_room", rate_per_min=30, burst=15)
     try:
         return await _manager(request).inspect_room(room_code)
     except GameError as exc:
@@ -54,6 +58,7 @@ async def inspect_room(room_code: str, request: Request) -> dict:
 
 @router.post("/{room_code}/join")
 async def join_room(room_code: str, payload: JoinRoomRequest, request: Request) -> dict:
+    enforce_ip_rate_limit(request, scope="join_room", rate_per_min=30, burst=12)
     try:
         return await _manager(request).join_room(
             raw_code=room_code,
@@ -70,6 +75,7 @@ async def get_room_session(
     request: Request,
     x_player_token: str | None = Header(default=None, alias="X-Player-Token"),
 ) -> dict:
+    enforce_ip_rate_limit(request, scope="room_me", rate_per_min=60, burst=25)
     try:
         return await _manager(request).get_player_session_state(room_code, x_player_token)
     except GameError as exc:

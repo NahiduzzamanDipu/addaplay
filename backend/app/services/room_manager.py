@@ -376,9 +376,16 @@ class RoomManager:
         async with room.lock:
             return self._build_state_sync_payload_locked(room, player.id)
 
-    async def connect_socket(self, raw_code: str, token: str | None, websocket: WebSocket) -> tuple[ActiveRoom, str]:
+    async def connect_socket(
+        self,
+        raw_code: str,
+        token: str | None,
+        websocket: WebSocket,
+        already_accepted: bool = False,
+    ) -> tuple[ActiveRoom, str]:
         room, player = self.authenticate_token(raw_code, token)
-        await websocket.accept()
+        if not already_accepted:
+            await websocket.accept()
 
         async with room.lock:
             player_id = player.id

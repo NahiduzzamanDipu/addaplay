@@ -99,9 +99,12 @@ export const api = {
       }
     ),
 
-  getRoomHistory: (code: string) =>
+  getRoomHistory: (code: string, token: string) =>
     request<{ room_code: string; matches: Array<Record<string, unknown>> }>(
-      `/api/v1/rooms/${encodeURIComponent(code.trim().toUpperCase())}/history`
+      `/api/v1/rooms/${encodeURIComponent(code.trim().toUpperCase())}/history`,
+      {
+        headers: { 'X-Player-Token': token },
+      }
     ),
 
   listPacks: (gameType?: string) =>

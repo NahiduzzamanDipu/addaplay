@@ -61,9 +61,9 @@ function stopTimers(): void {
   }
 }
 
-function buildWsUrl(roomCode: string, token: string): string {
+function buildWsUrl(roomCode: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws/rooms/${encodeURIComponent(roomCode)}?token=${encodeURIComponent(token)}`;
+  return `${proto}//${window.location.host}/ws/rooms/${encodeURIComponent(roomCode)}`;
 }
 
 export const useRoomStore = create<RoomStoreState>((set, get) => {
@@ -96,11 +96,13 @@ export const useRoomStore = create<RoomStoreState>((set, get) => {
       closedReason: null,
     });
 
-    const ws = new WebSocket(buildWsUrl(code, session.sessionToken));
+    const ws = new WebSocket(buildWsUrl(code));
     activeWs = ws;
 
     ws.onopen = () => {
       if (activeWs !== ws) return;
+      // Send room session token in the first WS message instead of URL query string
+      ws.send(JSON.stringify({ type: 'auth', payload: { token: session.sessionToken } }));
       reconnectAttempts = 0;
       set({ connectionState: 'connected', errorBanner: null });
       heartbeatTimer = window.setInterval(() => {
