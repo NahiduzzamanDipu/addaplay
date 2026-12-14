@@ -322,6 +322,164 @@ def test_uno_rejects_duplicate_adda_and_self_catch():
     assert transition.events[0].kind == "penalty"
 
 
+def test_uno_no_mercy_stacking_is_authoritative_and_accumulates():
+    engine = UnoEngine()
+    plist, pmap = _make_players(3)
+    state = engine.initialize(plist, {"game_mode": "no_mercy", "starting_cards": 5}, {}).state
+    actor = state["turn_order"][state["turn_index"]]
+    target = state["turn_order"][(state["turn_index"] + 1) % 3]
+    third = state["turn_order"][(state["turn_index"] + 2) % 3]
+    state["active_color"] = "red"
+    state["discard_pile"] = [{"cid": "top", "color": "red", "value": "5"}]
+    state["hands"][actor] = [
+        {"cid": "plus2", "color": "red", "value": "draw2", "stacking_category": "draw"},
+        {"cid": "keep", "color": "red", "value": "7"},
+    ]
+    state["hands"][target] = [
+        {"cid": "plus6", "color": "wild", "value": "wild6", "stacking_category": "draw"},
+        {"cid": "keep2", "color": "blue", "value": "1"},
+    ]
+    state["hands"][third] = [{"cid": "keep3", "color": "green", "value": "2"}]
+
+    engine.handle_action(state, actor, "play_card", {"card_id": "plus2"}, actor == "p1", pmap)
+    assert state["pending_penalty"]["amount"] == 2
+    assert state["turn_order"][state["turn_index"]] == target
+    assert engine.serialize_private_state(state, target)["hand"][0]["playable"] is True
+
+    engine.handle_action(state, target, "play_card", {"card_id": "plus6", "chosen_color": "blue"}, target == "p1", pmap)
+    assert state["pending_penalty"]["amount"] == 8
+    assert state["turn_order"][state["turn_index"]] == third
+    try:
+        engine.handle_action(state, third, "play_card", {"card_id": "keep3"}, third == "p1", pmap)
+        raise AssertionError("Expected INVALID_CARD while a penalty is pending")
+    except GameError as exc:
+        assert exc.code == "INVALID_CARD"
+
+    before = len(state["hands"][third])
+    engine.handle_action(state, third, "accept_penalty", {}, third == "p1", pmap)
+    assert len(state["hands"][third]) == before + 8
+    assert state["pending_penalty"] is None
+    assert state["turn_order"][state["turn_index"]] == actor
+
+
+def test_uno_no_mercy_discard_all_skip_everyone_and_mercy_elimination():
+    engine = UnoEngine()
+    plist, pmap = _make_players(3)
+    state = engine.initialize(plist, {"game_mode": "no_mercy", "starting_cards": 5, "mercy_rule": False}, {}).state
+    actor, next_player = state["turn_order"][:2]
+    state["active_color"] = "green"
+    state["discard_pile"] = [{"cid": "top", "color": "green", "value": "1"}]
+    state["hands"][actor] = [
+        {"cid": "all", "color": "green", "value": "discard_all"},
+        {"cid": "green-one", "color": "green", "value": "4"},
+        {"cid": "blue-one", "color": "blue", "value": "8"},
+    ]
+    engine.handle_action(state, actor, "play_card", {"card_id": "all"}, actor == "p1", pmap)
+    assert [card["cid"] for card in state["hands"][actor]] == ["blue-one"]
+    assert len(state["last_played_cards"]) == 2
+    assert state["turn_order"][state["turn_index"]] == next_player
+
+    # A Skip Everyone card grants another turn rather than skipping around to an opponent.
+    current = state["turn_order"][state["turn_index"]]
+    state["active_color"] = "blue"
+    state["discard_pile"] = [{"cid": "top2", "color": "blue", "value": "3"}]
+    state["hands"][current] = [
+        {"cid": "skip-all", "color": "blue", "value": "skip_everyone"},
+        {"cid": "stay", "color": "red", "value": "6"},
+    ]
+    engine.handle_action(state, current, "play_card", {"card_id": "skip-all"}, current == "p1", pmap)
+    assert state["turn_order"][state["turn_index"]] == current
+
+    # A +10 accepted by a player at the mercy limit ends a two-player match.
+    state = engine.initialize(plist[:2], {"game_mode": "no_mercy", "starting_cards": 5, "stacking_enabled": False, "mercy_rule": True, "elimination_threshold": 15}, {}).state
+    actor = state["turn_order"][state["turn_index"]]
+    victim = state["turn_order"][(state["turn_index"] + 1) % 2]
+    state["active_color"] = "red"
+    state["discard_pile"] = [{"cid": "top3", "color": "red", "value": "1"}]
+    state["hands"][actor] = [{"cid": "ten", "color": "red", "value": "draw10"}, {"cid": "survivor", "color": "blue", "value": "6"}]
+    state["hands"][victim] = [{"cid": f"victim-{i}", "color": "green", "value": "1"} for i in range(5)]
+    transition = engine.handle_action(state, actor, "play_card", {"card_id": "ten"}, actor == "p1", pmap)
+    assert transition.finished is True
+    assert state["winner_id"] == actor
+    assert victim in state["eliminated_ids"]
+
+
+def test_uno_mode_decks_have_distinct_complete_cards_and_unique_ids():
+    from app.games.uno.engine import _build_deck
+
+    classic = _build_deck(generation=8, mode="classic")
+    no_mercy = _build_deck(generation=9, mode="no_mercy")
+    classic_values = {card["value"] for card in classic}
+    no_mercy_values = {card["value"] for card in no_mercy}
+    assert {"0", "9", "skip", "reverse", "draw2", "wild", "wild4"} <= classic_values
+    assert not ({"draw6", "draw10", "wild6", "wild10", "reverse_draw4", "skip_everyone", "discard_all"} & classic_values)
+    assert {"draw4", "draw6", "draw10", "wild4", "wild6", "wild10", "reverse_draw4", "skip_everyone", "discard_all"} <= no_mercy_values
+    assert len({card["cid"] for card in no_mercy}) == len(no_mercy)
+    assert all(card["type"] and card["effect"] == card["value"] and card["symbol"] for card in no_mercy)
+
+
+def test_uno_no_mercy_reverse_draw_four_reverses_and_skips_target():
+    engine = UnoEngine()
+    plist, pmap = _make_players(3)
+    state = engine.initialize(plist, {"game_mode": "no_mercy", "starting_cards": 5, "stacking_enabled": False, "mercy_rule": False}, {}).state
+    actor = state["turn_order"][state["turn_index"]]
+    state["active_color"] = "red"
+    state["discard_pile"] = [{"cid": "top", "color": "red", "value": "2"}]
+    state["hands"][actor] = [{"cid": "reverse-four", "color": "red", "value": "reverse_draw4"}, {"cid": "hold", "color": "blue", "value": "7"}]
+    target = state["turn_order"][(state["turn_index"] - 1) % 3]
+    skipped_to = state["turn_order"][(state["turn_index"] + 1) % 3]
+    previous_count = len(state["hands"][target])
+    engine.handle_action(state, actor, "play_card", {"card_id": "reverse-four"}, actor == "p1", pmap)
+    assert state["direction"] == -1
+    assert len(state["hands"][target]) == previous_count + 4
+    assert state["turn_order"][state["turn_index"]] == skipped_to
+
+
+def test_uno_no_mercy_same_type_stacking_rejects_different_penalty():
+    engine = UnoEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {"game_mode": "no_mercy", "stacking_mode": "same_type", "starting_cards": 5}, {}).state
+    actor = state["turn_order"][state["turn_index"]]
+    target = state["turn_order"][(state["turn_index"] + 1) % 2]
+    state["active_color"] = "red"
+    state["discard_pile"] = [{"cid": "top", "color": "red", "value": "4"}]
+    state["hands"][actor] = [{"cid": "two", "color": "red", "value": "draw2", "stacking_category": "draw2"}, {"cid": "safe", "color": "blue", "value": "1"}]
+    state["hands"][target] = [{"cid": "six", "color": "red", "value": "draw6", "stacking_category": "draw6"}, {"cid": "two-again", "color": "blue", "value": "draw2", "stacking_category": "draw2"}]
+    engine.handle_action(state, actor, "play_card", {"card_id": "two"}, actor == "p1", pmap)
+    assert state["pending_penalty"]["stacking_category"] == "draw2"
+    assert engine.serialize_private_state(state, target)["hand"][0]["playable"] is False
+    try:
+        engine.handle_action(state, target, "play_card", {"card_id": "six"}, target == "p1", pmap)
+        raise AssertionError("Expected same-type stack to reject +6")
+    except GameError as exc:
+        assert exc.code == "INVALID_CARD"
+    engine.handle_action(state, target, "play_card", {"card_id": "two-again"}, target == "p1", pmap)
+    assert state["pending_penalty"]["amount"] == 4
+
+
+def test_uno_no_mercy_full_plus_two_plus_four_plus_six_plus_ten_chain():
+    engine = UnoEngine()
+    plist, pmap = _make_players(4)
+    state = engine.initialize(plist, {"game_mode": "no_mercy", "starting_cards": 5, "mercy_rule": False}, {}).state
+    a, b, c, d = state["turn_order"]
+    state["active_color"] = "red"
+    state["discard_pile"] = [{"cid": "top", "color": "red", "value": "3"}]
+    state["hands"][a] = [{"cid": "a-two", "color": "red", "value": "draw2", "stacking_category": "draw2"}, {"cid": "a-safe", "color": "blue", "value": "3"}]
+    state["hands"][b] = [{"cid": "b-four", "color": "red", "value": "draw4", "stacking_category": "draw4"}, {"cid": "b-safe", "color": "blue", "value": "4"}]
+    state["hands"][c] = [{"cid": "c-six", "color": "wild", "value": "wild6", "stacking_category": "draw6"}, {"cid": "c-safe", "color": "green", "value": "5"}]
+    state["hands"][d] = [{"cid": "d-ten", "color": "wild", "value": "wild10", "stacking_category": "draw10"}, {"cid": "d-safe", "color": "yellow", "value": "6"}]
+
+    engine.handle_action(state, a, "play_card", {"card_id": "a-two"}, a == "p1", pmap)
+    engine.handle_action(state, b, "play_card", {"card_id": "b-four"}, b == "p1", pmap)
+    engine.handle_action(state, c, "play_card", {"card_id": "c-six", "chosen_color": "green"}, c == "p1", pmap)
+    engine.handle_action(state, d, "play_card", {"card_id": "d-ten", "chosen_color": "yellow"}, d == "p1", pmap)
+    assert state["pending_penalty"]["amount"] == 22
+    assert state["turn_order"][state["turn_index"]] == a
+    engine.handle_action(state, a, "accept_penalty", {}, a == "p1", pmap)
+    assert len(state["hands"][a]) == 23
+    assert state["pending_penalty"] is None
+
+
 def test_charades_actor_only_secret_and_gk_quiz_flow():
     # Charades
     engine = CharadesEngine()

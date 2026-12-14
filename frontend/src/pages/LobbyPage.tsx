@@ -665,6 +665,14 @@ const LobbyInner: React.FC = () => {
 
             {room.selected_game === 'uno' && (
               <>
+                <div className="col-span-full grid gap-1.5">
+                  <label className="block text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">{pick('UNO Game Mode', 'UNO খেলার ধরন')}</label>
+                  <select disabled={!you.is_host} value={String(settings.game_mode || 'classic')} onChange={(e) => send('host_update_settings', { settings: { game_mode: e.target.value, stacking_enabled: e.target.value === 'no_mercy', mercy_rule: e.target.value === 'no_mercy' } })} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2.5 text-xs sm:text-sm font-semibold disabled:opacity-70">
+                    <option value="classic">{pick('UNO Classic · Familiar rules', 'UNO Classic · পরিচিত নিয়ম')}</option>
+                    <option value="no_mercy">{pick('UNO No Mercy · Stacking and elimination', 'UNO No Mercy · স্ট্যাকিং ও এলিমিনেশন')}</option>
+                  </select>
+                  <span className="text-[10px] leading-relaxed text-[var(--text-muted)]">{settings.game_mode === 'no_mercy' ? pick('Includes +6, +10, Reverse +4, Skip Everyone, Discard All, stacking and optional elimination.', '+৬, +১০, Reverse +৪, Skip Everyone, Discard All, স্ট্যাকিং ও ঐচ্ছিক এলিমিনেশন রয়েছে।') : pick('Classic colors, actions and Wild cards. Every playable card is played with one tap.', 'Classic রং, অ্যাকশন ও Wild কার্ড। বৈধ কার্ডে একবার ট্যাপ করলেই খেলা হবে।')}</span>
+                </div>
                 <div>
                   <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Starting Cards', 'শুরুর কার্ড')}
@@ -695,6 +703,41 @@ const LobbyInner: React.FC = () => {
                     ))}
                   </select>
                 </div>
+                {settings.game_mode === 'no_mercy' && (
+                  <>
+                    <label className="col-span-full flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold">
+                      <input type="checkbox" disabled={!you.is_host} checked={Boolean(settings.stacking_enabled)} onChange={(e) => updateSetting('stacking_enabled', e.target.checked)} />
+                      {pick('Allow penalty stacking (+2 / +4 / +6 / +10)', 'পেনাল্টি স্ট্যাক করার অনুমতি (+২ / +৪ / +৬ / +১০)')}
+                    </label>
+                    {settings.stacking_enabled && <div>
+                      <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">{pick('Stack rule', 'স্ট্যাক নিয়ম')}</label>
+                      <select disabled={!you.is_host} value={String(settings.stacking_mode || 'same_or_higher')} onChange={(e) => updateSetting('stacking_mode', e.target.value)} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70">
+                        <option value="same_or_higher">{pick('Same or higher penalty', 'সমান বা বেশি পেনাল্টি')}</option>
+                        <option value="same_type">{pick('Same penalty type only', 'শুধু একই পেনাল্টি ধরন')}</option>
+                      </select>
+                    </div>}
+                    <label className="col-span-full flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold">
+                      <input type="checkbox" disabled={!you.is_host} checked={Boolean(settings.mercy_rule)} onChange={(e) => updateSetting('mercy_rule', e.target.checked)} />
+                      {pick('Mercy rule: eliminate players at the card limit', 'Mercy rule: নির্দিষ্ট কার্ডে পৌঁছালে খেলোয়াড় বাদ দিন')}
+                    </label>
+                    {settings.mercy_rule && <div>
+                      <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">{pick('Elimination threshold', 'বাদ পড়ার কার্ড সংখ্যা')}</label>
+                      <select disabled={!you.is_host} value={Number(settings.elimination_threshold || 25)} onChange={(e) => updateSetting('elimination_threshold', Number(e.target.value))} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70">
+                        {[20, 25, 30, 40].map((limit) => <option key={limit} value={limit}>{limit} {pick('cards', 'টি কার্ড')}</option>)}
+                      </select>
+                    </div>}
+                    <div>
+                      <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">{pick('Animation intensity', 'অ্যানিমেশনের গতি')}</label>
+                      <select disabled={!you.is_host} value={String(settings.animation_intensity || 'full')} onChange={(e) => updateSetting('animation_intensity', e.target.value)} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70">
+                        <option value="full">{pick('Full', 'পূর্ণ')}</option>
+                        <option value="reduced">{pick('Reduced', 'কম')}</option>
+                      </select>
+                    </div>
+                    <label className="col-span-full flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold">
+                      <input type="checkbox" disabled={!you.is_host} checked={settings.sound_enabled !== false} onChange={(e) => updateSetting('sound_enabled', e.target.checked)} />
+                      {pick('Game sound effects', 'খেলার সাউন্ড ইফেক্ট')}</label>
+                  </>
+                )}
               </>
             )}
 
