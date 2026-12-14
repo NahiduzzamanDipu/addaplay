@@ -161,3 +161,85 @@ def test_multiple_rooms_run_simultaneously_isolated(client):
     ).json()
     assert {p["nickname"] for p in s1["players"]} == {"RoomOneHost", "PlayerA"}
     assert {p["nickname"] for p in s2["players"]} == {"RoomTwoHost", "PlayerB"}
+
+
+def test_ludo_websocket_roll_move_and_duplicate_action_sync(client, monkeypatch):
+    import app.games.ludo.engine as ludo_module
+
+    class FixedSix:
+        @staticmethod
+        def shuffle(values):
+            return None
+
+        @staticmethod
+        def randint(_minimum, _maximum):
+            return 6
+
+    monkeypatch.setattr(ludo_module, "RNG", FixedSix())
+    host = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "LudoHost", "avatar_id": "tiger", "max_players": 4, "privacy": "private"},
+    ).json()
+    code = host["room_code"]
+    guest = client.post(
+        f"/api/v1/rooms/{code}/join",
+        json={"nickname": "LudoGuest", "avatar_id": "lotus"},
+    ).json()
+
+    with (
+        client.websocket_connect(f"/ws/rooms/{code}?token={host['session_token']}") as ws_host,
+        client.websocket_connect(f"/ws/rooms/{code}?token={guest['session_token']}") as ws_guest,
+    ):
+        ws_host.receive_json()
+        ws_guest.receive_json()
+        ws_host.send_json({
+            "type": "host_select_game",
+            "payload": {"game_id": "ludo", "settings": {"turn_seconds": 60}},
+        })
+        _receive_until(ws_host, "lobby_updated", lambda message: message["payload"]["room"]["selected_game"] == "ludo")
+        ws_host.send_json({"type": "host_start_game", "payload": {}})
+        host_game = _receive_until(
+            ws_host, "state_sync", lambda message: message["payload"]["room"]["status"] == "in_game"
+        )
+        guest_game = _receive_until(
+            ws_guest, "state_sync", lambda message: message["payload"]["room"]["status"] == "in_game"
+        )
+
+        public = host_game["payload"]["game_public"]
+        assert guest_game["payload"]["game_public"] == public
+        assert public["step"] == "ROLL"
+        active_ws = ws_host if public["current_player_id"] == host["player_id"] else ws_guest
+        active_ws.send_json({
+            "type": "game_action",
+            "request_id": "ludo-roll-once",
+            "payload": {"action": "roll_dice", "data": {}},
+        })
+        rolled = _receive_until(
+            ws_host, "game_state_updated", lambda message: message["payload"]["public"]["step"] == "MOVE"
+        )
+        _receive_until(ws_guest, "game_state_updated", lambda message: message["payload"]["public"]["step"] == "MOVE")
+        assert rolled["payload"]["public"]["last_dice"] == 6
+        assert rolled["payload"]["public"]["movable_indices"] == [0, 1, 2, 3]
+
+        # Replaying the exact network request is acknowledged as a no-op instead of rerolling.
+        active_ws.send_json({
+            "type": "game_action",
+            "request_id": "ludo-roll-once",
+            "payload": {"action": "roll_dice", "data": {}},
+        })
+        duplicate_result = _receive_until(ws_host, "game_state_updated")
+        assert duplicate_result["payload"]["public"]["step"] == "MOVE"
+        assert duplicate_result["payload"]["public"]["last_dice"] == 6
+
+        active_ws.send_json({
+            "type": "game_action",
+            "request_id": "ludo-move-once",
+            "payload": {"action": "move_token", "data": {"token_index": 0}},
+        })
+        moved = _receive_until(
+            ws_guest,
+            "game_state_updated",
+            lambda message: message["payload"]["public"]["step"] == "ROLL"
+            and message["payload"]["public"]["tokens"][public["current_house"]][0] == 0,
+        )
+        assert moved["payload"]["public"]["tokens"][public["current_house"]][0] == 0
