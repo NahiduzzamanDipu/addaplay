@@ -1,11 +1,25 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Dices, Star, Trophy, Users } from 'lucide-react';
-import { PartyButton, TimerPill } from '../../ui/Primitives';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Dices, HelpCircle, Home, Shield, Sparkles, Trophy, Users, Volume2, VolumeX, Vibrate } from 'lucide-react';
+import { TimerPill } from '../../ui/Primitives';
 import { PlayerAvatar } from '../../../lib/avatars';
 import { soundEngine } from '../../../lib/sound';
-import { useT } from '../../../store/usePrefsStore';
+import { usePrefsStore, useT } from '../../../store/usePrefsStore';
 import type { ActiveTimerInfo, RoomPlayer } from '../../../types';
+import {
+  FINISH_PROGRESS,
+  FINISH_SLOTS,
+  HOME_PATHS,
+  OUTER_LOOP,
+  SAFE_TRACK_INDEXES,
+  START_OFFSET,
+  YARD_SLOTS,
+  stackOffsets,
+  tokenBoardPoint,
+  tokenMovePath,
+  type HouseColor,
+} from './ludoBoard';
+import './LudoArena.css';
 
 interface Props {
   publicState: Record<string, unknown>;
@@ -16,463 +30,523 @@ interface Props {
   sendAction: (action: string, data?: Record<string, unknown>) => void;
 }
 
-type HouseColor = 'red' | 'green' | 'yellow' | 'blue';
-
-// Exact 52-cell clockwise outer loop on a 15x15 Ludo board: [row, col]
-const OUTER_LOOP: Array<[number, number]> = [
-  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
-  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
-  [0, 7], [0, 8],
-  [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
-  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
-  [7, 14], [8, 14],
-  [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
-  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
-  [14, 7], [14, 6],
-  [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
-  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
-  [7, 0], [6, 0],
-];
-
-const START_OFFSET: Record<HouseColor, number> = { red: 0, green: 13, yellow: 26, blue: 39 };
-const STAR_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
-
-const HOME_STRETCH: Record<HouseColor, Array<[number, number]>> = {
-  red: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
-  green: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
-  yellow: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
-  blue: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+const HOUSE_ORDER: HouseColor[] = ['red', 'green', 'yellow', 'blue'];
+const HOUSE_STYLE: Record<HouseColor, { fill: string; light: string; en: string; bn: string }> = {
+  red: { fill: '#E4474F', light: '#FF9A91', en: 'Red', bn: 'লাল' },
+  green: { fill: '#168E69', light: '#70E0B3', en: 'Green', bn: 'সবুজ' },
+  yellow: { fill: '#E6AD2F', light: '#FFE18A', en: 'Yellow', bn: 'হলুদ' },
+  blue: { fill: '#3978D4', light: '#9BC7FF', en: 'Blue', bn: 'নীল' },
 };
 
-const YARD_SLOTS: Record<HouseColor, Array<[number, number]>> = {
-  red: [[1.7, 1.7], [1.7, 3.7], [3.7, 1.7], [3.7, 3.7]],
-  green: [[1.7, 10.7], [1.7, 12.7], [3.7, 10.7], [3.7, 12.7]],
-  yellow: [[10.7, 10.7], [10.7, 12.7], [12.7, 10.7], [12.7, 12.7]],
-  blue: [[10.7, 1.7], [10.7, 3.7], [12.7, 1.7], [12.7, 3.7]],
+const DICE_PIPS: Record<number, Array<[number, number]>> = {
+  1: [[50, 50]],
+  2: [[28, 28], [72, 72]],
+  3: [[28, 28], [50, 50], [72, 72]],
+  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
+  6: [[28, 25], [72, 25], [28, 50], [72, 50], [28, 75], [72, 75]],
 };
 
-const FINISH_SLOTS: Record<HouseColor, Array<[number, number]>> = {
-  red: [[6.6, 6.2], [7.0, 6.2], [7.4, 6.2], [7.0, 6.5]],
-  green: [[6.2, 6.6], [6.2, 7.0], [6.2, 7.4], [6.5, 7.0]],
-  yellow: [[6.6, 7.8], [7.0, 7.8], [7.4, 7.8], [7.0, 7.5]],
-  blue: [[7.8, 6.6], [7.8, 7.0], [7.8, 7.4], [7.5, 7.0]],
+type TokenMap = Record<string, number[]>;
+type TokenRenderItem = {
+  color: HouseColor;
+  index: number;
+  progress: number;
+  row: number;
+  col: number;
+  radius: number;
+  playable: boolean;
+  owner: string;
+  previousProgress: number;
 };
 
-const HOUSE_STYLE: Record<
-  HouseColor,
-  { fill: string; light: string; border: string; badge: string; en: string; bn: string }
-> = {
-  red: {
-    fill: '#EF4444',
-    light: '#FCA5A5',
-    border: 'border-red-500',
-    badge: 'bg-red-500/20 text-red-300 border-red-400/50',
-    en: 'Red',
-    bn: 'লাল',
-  },
-  green: {
-    fill: '#10B981',
-    light: '#6EE7B7',
-    border: 'border-emerald-500',
-    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50',
-    en: 'Green',
-    bn: 'সবুজ',
-  },
-  yellow: {
-    fill: '#F59E0B',
-    light: '#FDE68A',
-    border: 'border-amber-400',
-    badge: 'bg-amber-500/20 text-amber-300 border-amber-400/50',
-    en: 'Yellow',
-    bn: 'হলুদ',
-  },
-  blue: {
-    fill: '#3B82F6',
-    light: '#93C5FD',
-    border: 'border-blue-500',
-    badge: 'bg-blue-500/20 text-blue-300 border-blue-400/50',
-    en: 'Blue',
-    bn: 'নীল',
-  },
-};
-
-const DICE_GLYPHS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-
-function tokenCoords(color: HouseColor, progress: number, tokenIdx: number): [number, number] {
-  if (progress < 0) return YARD_SLOTS[color][tokenIdx];
-  if (progress <= 50) {
-    const g = (START_OFFSET[color] + progress) % 52;
-    return OUTER_LOOP[g];
-  }
-  if (progress <= 55) return HOME_STRETCH[color][progress - 51];
-  return FINISH_SLOTS[color][tokenIdx];
+function cloneTokenMap(tokens: TokenMap): TokenMap {
+  return Object.fromEntries(Object.entries(tokens).map(([color, values]) => [color, [...values]]));
 }
 
-export const LudoArena: React.FC<Props> = ({
-  publicState,
-  privateState,
-  players,
-  you,
-  timer,
-  sendAction,
-}) => {
-  const { pick } = useT();
+function getTokenProgressSteps(from: number, to: number): number[] {
+  if (from === to) return [to];
+  if (from < 0 && to === 0) return [-1, 0];
+  if (from >= 0 && to > from) return Array.from({ length: to - from + 1 }, (_, i) => from + i + 1);
+  return [to];
+}
 
-  const step = String(publicState.step || 'ROLL');
-  const isTeamMode = Boolean(publicState.is_team_mode);
-  const activeHouses = ((publicState.active_houses as HouseColor[]) || ['red', 'yellow']);
-  const houses = (publicState.houses as Record<HouseColor, string[]>) || {};
-  const currentHouse = (publicState.current_house as HouseColor) || 'red';
-  const currentPlayerId = String(publicState.current_player_id || '');
-  const tokens = (publicState.tokens as Record<HouseColor, number[]>) || {};
-  const finishedCounts = (publicState.finished_counts as Record<HouseColor, number>) || {};
-  const tokensToWin = Number(publicState.tokens_to_win || 2);
-  const lastDice = publicState.last_dice as number | null;
-  const movableIndices = (publicState.movable_indices as number[]) || [];
-  const lastEn = String(publicState.last_action_en || '');
-  const lastBn = String(publicState.last_action_bn || '');
-
-  const myHouse = (privateState.my_house as HouseColor) || 'red';
-  const isMyTurn = Boolean(privateState.is_my_turn);
-  const canRoll = Boolean(privateState.can_roll);
-  const canMove = Boolean(privateState.can_move);
-
-  const playerMap = Object.fromEntries(players.map((p) => [p.id, p]));
-  const currentPlayer = playerMap[currentPlayerId];
-  const curStyle = HOUSE_STYLE[currentHouse] || HOUSE_STYLE.red;
-
-  // Group tokens occupying same cell so we can slightly offset overlapping pins
-  const allTokenRenderItems: Array<{
-    color: HouseColor;
-    idx: number;
-    row: number;
-    col: number;
-    progress: number;
-    clickable: boolean;
-  }> = [];
-
-  const cellBuckets: Record<string, number> = {};
+function makeTokenItems({
+  houses,
+  activeHouses,
+  tokens,
+  previousTokens,
+  currentHouse,
+  step,
+  canMove,
+  movableIndices,
+  playerMap,
+}: {
+  houses: Record<string, string[]>;
+  activeHouses: HouseColor[];
+  tokens: TokenMap;
+  previousTokens: TokenMap;
+  currentHouse: HouseColor;
+  step: string;
+  canMove: boolean;
+  movableIndices: number[];
+  playerMap: Record<string, RoomPlayer>;
+}): TokenRenderItem[] {
+  const buckets = new Map<string, Array<Omit<TokenRenderItem, 'row' | 'col' | 'radius'>>>();
   for (const color of activeHouses) {
-    const tlist = tokens[color] || [-1, -1, -1, -1];
-    tlist.forEach((prog, idx) => {
-      const [r, c] = tokenCoords(color, prog, idx);
-      const key = `${r.toFixed(1)},${c.toFixed(1)}`;
-      const seen = cellBuckets[key] || 0;
-      cellBuckets[key] = seen + 1;
-      const offsetX = seen > 0 ? ((seen % 2 === 1 ? 1 : -1) * 0.14) : 0;
-      const offsetY = seen > 1 ? 0.14 : 0;
-      const clickable =
-        color === currentHouse &&
-        step === 'MOVE' &&
-        (canMove || you.is_host) &&
-        movableIndices.includes(idx);
-      allTokenRenderItems.push({
+    const tokenProgresses = tokens[color] || [-1, -1, -1, -1];
+    tokenProgresses.forEach((progress, index) => {
+      const [row, col] = tokenBoardPoint(color, progress, index);
+      const key = `${row.toFixed(3)},${col.toFixed(3)}`;
+      const item = {
         color,
-        idx,
-        row: r + offsetY,
-        col: c + offsetX,
-        progress: prog,
-        clickable,
-      });
+        index,
+        progress,
+        playable: color === currentHouse && canMove && step === 'MOVE' && movableIndices.includes(index),
+        owner: playerMap[houses[color]?.[0] || '']?.nickname || HOUSE_STYLE[color].en,
+        previousProgress: previousTokens[color]?.[index] ?? progress,
+      };
+      buckets.set(key, [...(buckets.get(key) || []), item]);
     });
   }
 
-  return (
-    <div className="space-y-4">
-      {/* Header Banner */}
-      <div className="rounded-2xl sm:rounded-3xl border border-amber-400/35 bg-gradient-to-r from-red-950 via-slate-950 to-blue-950 p-3.5 sm:p-4 text-white flex flex-wrap items-center justify-between gap-2 shadow-xl">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-amber-300">
-            <Dices className="w-4 h-4" />
-            <span>
-              {pick('LUDO ADDA', 'লুডু আড্ডা')} · {isTeamMode ? pick('4-Team Mode', 'টিম লুডু') : pick('Classic', 'ক্লাসিক')}
-            </span>
-          </div>
-          <div className="text-xs text-slate-200 mt-1">{pick(lastEn, lastBn)}</div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${HOUSE_STYLE[myHouse].badge}`}>
-            {pick('Your House:', 'আপনার দল:')} {pick(HOUSE_STYLE[myHouse].en, HOUSE_STYLE[myHouse].bn)}
-          </span>
-          <TimerPill timer={timer} />
-        </div>
-      </div>
+  const items: TokenRenderItem[] = [];
+  for (const bucket of buckets.values()) {
+    const first = bucket[0];
+    const [baseRow, baseCol] = tokenBoardPoint(first.color, first.progress, first.index);
+    const offsets = stackOffsets(bucket.length);
+    bucket.forEach((item, index) => {
+      const offset = offsets[index];
+      items.push({
+        ...item,
+        row: baseRow + offset.y,
+        col: baseCol + offset.x,
+        radius: item.progress === FINISH_PROGRESS ? Math.min(offset.radius, 0.16) : offset.radius,
+      });
+    });
+  }
+  // Keep a currently selectable piece above its stack mates without raising every token.
+  return items.sort((a, b) => Number(a.playable) - Number(b.playable));
+}
 
-      {/* House Score Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+export const LudoArena: React.FC<Props> = ({ publicState, privateState, players, you, timer, sendAction }) => {
+  const { pick } = useT();
+  const soundEnabled = usePrefsStore((state) => state.soundEnabled);
+  const hapticsEnabled = usePrefsStore((state) => state.hapticsEnabled);
+  const setSoundEnabled = usePrefsStore((state) => state.setSoundEnabled);
+  const setHapticsEnabled = usePrefsStore((state) => state.setHapticsEnabled);
+  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+  const [rollPending, setRollPending] = useState(false);
+  const [movePending, setMovePending] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [displayTokens, setDisplayTokens] = useState<TokenMap>(() => cloneTokenMap((publicState.tokens as TokenMap) || {}));
+  const displayTokensRef = useRef(displayTokens);
+  const authoritativeTokensRef = useRef(cloneTokenMap((publicState.tokens as TokenMap) || {}));
+  const movementTimersRef = useRef<Array<ReturnType<typeof window.setTimeout>>>([]);
+  const rollPendingRef = useRef(false);
+  const movePendingRef = useRef(false);
+  const pendingTimersRef = useRef<Array<ReturnType<typeof window.setTimeout>>>([]);
+
+  const step = String(publicState.step || 'ROLL');
+  const phase = String(publicState.phase || 'PLAYING');
+  const activeHouses = (publicState.active_houses as HouseColor[]) || ['red', 'yellow'];
+  const houses = (publicState.houses as Record<string, string[]>) || {};
+  const currentHouse = (publicState.current_house as HouseColor) || 'red';
+  const currentPlayerId = String(publicState.current_player_id || '');
+  const tokens = (publicState.tokens as TokenMap) || {};
+  const finishedCounts = (publicState.finished_counts as Record<string, number>) || {};
+  const settings = (publicState.settings as Record<string, unknown>) || {};
+  const tokensToWin = Number(publicState.tokens_to_win || settings.tokens_to_win || 4);
+  const lastDice = Number(publicState.last_dice || 0);
+  const movableIndices = (publicState.movable_indices as number[]) || [];
+  const safeSquares = (publicState.safe_global_squares as number[]) || SAFE_TRACK_INDEXES;
+  const lastEn = String(publicState.last_action_en || '');
+  const lastBn = String(publicState.last_action_bn || '');
+  const myHouse = (privateState.my_house as HouseColor) || 'red';
+  const isMyTurn = Boolean(privateState.is_my_turn) && currentPlayerId === you.id;
+  const canRoll = Boolean(privateState.can_roll) && isMyTurn && step === 'ROLL';
+  const canMove = Boolean(privateState.can_move) && isMyTurn && step === 'MOVE';
+  const isTeamMode = Boolean(publicState.is_team_mode);
+  const reducedMotion = systemReducedMotion || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
+  const animationStepMs = settings.animation_speed === 'fast' ? 85 : settings.animation_speed === 'relaxed' ? 190 : 125;
+  const tokenSignature = activeHouses.map((color) => `${color}:${(tokens[color] || []).join(',')}`).join('|');
+  const playerMap = useMemo(() => Object.fromEntries(players.map((player) => [player.id, player])), [players]);
+  const currentPlayer = playerMap[currentPlayerId];
+  const myStyle = HOUSE_STYLE[myHouse] || HOUSE_STYLE.red;
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setSystemReducedMotion(query.matches);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+
+  // The server's token progress is the source of truth. Locally, replay each accepted
+  // progress point in sequence so every client sees the same cell-by-cell route.
+  useEffect(() => {
+    movementTimersRef.current.forEach(window.clearTimeout);
+    movementTimersRef.current = [];
+    const nextTokens = cloneTokenMap(tokens);
+    const sourceTokens = displayTokensRef.current;
+    const moves = activeHouses.flatMap((color) => (nextTokens[color] || []).flatMap((target, index) => {
+      const from = sourceTokens[color]?.[index] ?? target;
+      return from === target ? [] : [{ color, index, from, target }];
+    }));
+    authoritativeTokensRef.current = nextTokens;
+    if (moves.length === 0) {
+      setMoving(false);
+      return;
+    }
+
+    if (reducedMotion) {
+      displayTokensRef.current = nextTokens;
+      setDisplayTokens(nextTokens);
+      setMoving(false);
+      return;
+    }
+
+    setMoving(true);
+
+    const setPieceProgress = (color: string, index: number, progress: number) => {
+      const updated = cloneTokenMap(displayTokensRef.current);
+      updated[color] = [...(updated[color] || [-1, -1, -1, -1])];
+      updated[color][index] = progress;
+      displayTokensRef.current = updated;
+      setDisplayTokens(updated);
+    };
+    let longestMoveMs = 0;
+    moves.forEach(({ color, index, from, target }) => {
+      const progressSteps = getTokenProgressSteps(from, target);
+      const isCapture = target === -1 && from >= 0;
+      const stepDelay = isCapture ? Math.round(animationStepMs * 1.5) : animationStepMs;
+      progressSteps.forEach((progress, stepIndex) => {
+        if (stepIndex === 0) return;
+        const delay = stepDelay * stepIndex;
+        longestMoveMs = Math.max(longestMoveMs, delay);
+        movementTimersRef.current.push(window.setTimeout(() => setPieceProgress(color, index, progress), delay));
+      });
+    });
+    movementTimersRef.current.push(window.setTimeout(() => {
+      displayTokensRef.current = nextTokens;
+      setDisplayTokens(nextTokens);
+      setMoving(false);
+    }, longestMoveMs + 20));
+    return () => movementTimersRef.current.forEach(window.clearTimeout);
+  }, [tokenSignature, reducedMotion, animationStepMs]);
+
+  useEffect(() => () => {
+    movementTimersRef.current.forEach(window.clearTimeout);
+    pendingTimersRef.current.forEach(window.clearTimeout);
+  }, []);
+
+  useEffect(() => {
+    rollPendingRef.current = false;
+    setRollPending(false);
+    pendingTimersRef.current.forEach(window.clearTimeout);
+    pendingTimersRef.current = [];
+  }, [currentPlayerId, step, lastDice]);
+
+  useEffect(() => {
+    movePendingRef.current = false;
+    setMovePending(false);
+  }, [tokenSignature, currentPlayerId, step]);
+
+  const houseCounts = useMemo(() => Object.fromEntries(HOUSE_ORDER.map((color) => {
+    const pieces = tokens[color] || [-1, -1, -1, -1];
+    return [color, {
+      base: pieces.filter((progress) => progress < 0).length,
+      board: pieces.filter((progress) => progress >= 0 && progress < FINISH_PROGRESS).length,
+      home: pieces.filter((progress) => progress === FINISH_PROGRESS).length,
+    }];
+  })), [tokenSignature]);
+
+  const previousTokens = authoritativeTokensRef.current;
+  const tokenItems = makeTokenItems({
+    houses,
+    activeHouses,
+    tokens: displayTokens,
+    previousTokens,
+    currentHouse,
+    step,
+    canMove,
+    movableIndices,
+    playerMap,
+  });
+
+  const requestRoll = () => {
+    if (!canRoll || rollPendingRef.current || movePendingRef.current) return;
+    rollPendingRef.current = true;
+    setRollPending(true);
+    if (soundEnabled) soundEngine.spinClick();
+    if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(12);
+    sendAction('roll_dice');
+    pendingTimersRef.current.push(window.setTimeout(() => {
+      rollPendingRef.current = false;
+      setRollPending(false);
+    }, 8000));
+  };
+
+  const requestMove = (tokenIndex: number) => {
+    if (!canMove || movePendingRef.current || !movableIndices.includes(tokenIndex)) return;
+    movePendingRef.current = true;
+    setMovePending(true);
+    if (soundEnabled) soundEngine.pop();
+    if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(16);
+    sendAction('move_token', { token_index: tokenIndex });
+    pendingTimersRef.current.push(window.setTimeout(() => {
+      movePendingRef.current = false;
+      setMovePending(false);
+    }, 8000));
+  };
+
+  const diceValue = lastDice >= 1 && lastDice <= 6 ? lastDice : 0;
+  const noValidMove = /no legal move|কোনো গুটি চালানো যাচ্ছে না/i.test(`${lastEn} ${lastBn}`);
+  const extraTurn = /bonus roll|আবার চাল/i.test(`${lastEn} ${lastBn}`) && isMyTurn;
+
+  return (
+    <main className="ludo-arena" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
+      <header className="ludo-header">
+        <div className="ludo-brand-lockup">
+          <span className="ludo-brand-mark"><Dices aria-hidden="true" /></span>
+          <span><small>ADDAPLAY · GAME TABLE</small><strong>{pick('Ludo Adda', 'লুডু আড্ডা')}</strong></span>
+        </div>
+        <div className="ludo-header-status">
+          <span className={`ludo-mode-pill ${isTeamMode ? 'is-team' : ''}`}>
+            {isTeamMode ? pick('TEAM TABLE', 'টিম লুডু') : pick('CLASSIC', 'ক্লাসিক')}
+          </span>
+          <span className={`ludo-turn-pill ${isMyTurn ? 'is-yours' : ''}`} aria-live="polite">
+            <i aria-hidden="true" />
+            {isMyTurn ? pick('Your turn', 'আপনার চাল') : pick(`${currentPlayer?.nickname || 'Player'} plays`, `${currentPlayer?.nickname || 'খেলোয়াড়'} খেলছে`)}
+          </span>
+        </div>
+      </header>
+
+      <section className="ludo-status-banner" aria-live="polite">
+        <span className="ludo-status-icon"><Sparkles aria-hidden="true" /></span>
+        <span className="ludo-status-copy">
+          <strong>{extraTurn ? pick('EXTRA TURN!', 'আবার আপনার চাল!') : canMove ? pick('SELECT A TOKEN', 'একটি গুটি বেছে নিন') : isMyTurn ? pick('YOUR TURN · ROLL THE DICE', 'আপনার চাল · ছক্কা দিন') : pick('THE TABLE IS MOVING', 'খেলা চলছে')}</strong>
+          <small>{rollPending ? pick('Rolling… waiting for the server result', 'ছক্কা গড়াচ্ছে… সার্ভারের ফলাফলের অপেক্ষায়') : movePending || tokenItems.some((item) => item.progress !== item.previousProgress) ? pick('Moving along the track…', 'গুটি পথে এগোচ্ছে…') : pick(lastEn, lastBn)}</small>
+        </span>
+        <TimerPill timer={timer} />
+      </section>
+
+      <section className="ludo-score-strip" aria-label={pick('House progress', 'দলের অগ্রগতি')}>
         {activeHouses.map((color) => {
-          const st = HOUSE_STYLE[color];
-          const isTurn = color === currentHouse;
-          const mems = houses[color] || [];
-          const done = finishedCounts[color] || 0;
+          const style = HOUSE_STYLE[color];
+          const members = houses[color] || [];
+          const counts = houseCounts[color] || { base: 4, board: 0, home: 0 };
+          const active = currentHouse === color;
+          const progressPercent = Math.round((counts.home / 4) * 100);
           return (
-            <div
-              key={color}
-              className={`rounded-2xl border-2 p-2.5 transition-all ${
-                isTurn ? `${st.border} bg-white/10 shadow-lg` : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] opacity-85'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold">
-                  <span className="h-3 w-3 rounded-full" style={{ backgroundColor: st.fill }} />
-                  {pick(st.en, st.bn)}
-                </span>
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-400">
-                  <Trophy className="w-3 h-3" />
-                  {done}/{tokensToWin}
-                </span>
+            <article className={`ludo-house-card ${active ? 'is-active' : ''}`} data-color={color} key={color} aria-current={active ? 'step' : undefined}>
+              <div className="ludo-house-topline">
+                <span className="ludo-house-name"><i style={{ background: style.fill }} />{pick(style.en, style.bn)}</span>
+                <span className="ludo-house-count"><Trophy aria-hidden="true" />{counts.home}/{tokensToWin}</span>
               </div>
-              <div className="mt-1.5 flex items-center gap-1 text-[10px] text-[var(--text-secondary)] truncate">
-                <Users className="w-3 h-3 shrink-0" />
-                <span className="truncate">
-                  {mems.map((pid) => playerMap[pid]?.nickname).filter(Boolean).join(', ')}
-                </span>
+              <div className="ludo-house-members">
+                {members.slice(0, 3).map((playerId) => playerMap[playerId]?.nickname).filter(Boolean).join(' · ') || pick('Waiting for player', 'খেলোয়াড়ের অপেক্ষা')}
+                {members.length > 3 ? ` +${members.length - 3}` : ''}
               </div>
-            </div>
+              <div className="ludo-house-progress" aria-label={`${counts.home} of 4 tokens home`}><span style={{ width: `${progressPercent}%`, background: style.fill }} /></div>
+              <div className="ludo-house-stats"><span><Home aria-hidden="true" />{counts.base} {pick('base', 'ঘরে')}</span><span><Users aria-hidden="true" />{counts.board} {pick('track', 'পথে')}</span><span><Trophy aria-hidden="true" />{counts.home} {pick('home', 'ঘরে')}</span></div>
+            </article>
           );
         })}
-      </div>
+      </section>
 
-      {/* Main Board + Controls Grid */}
-      <div className="grid gap-4 lg:grid-cols-12 items-start">
-        {/* Interactive 15x15 SVG Ludo Board */}
-        <div className="lg:col-span-7 glass-card rounded-3xl p-2.5 sm:p-4">
-          <svg
-            viewBox="0 0 15 15"
-            className="w-full max-w-[480px] mx-auto rounded-2xl border-2 border-white/20 bg-slate-950 shadow-2xl select-none"
-          >
-            {/* Base cells for track */}
-            {OUTER_LOOP.map(([r, c], idx) => {
-              let fill = '#1E293B';
-              if (idx === 0) fill = HOUSE_STYLE.red.fill;
-              else if (idx === 13) fill = HOUSE_STYLE.green.fill;
-              else if (idx === 26) fill = HOUSE_STYLE.yellow.fill;
-              else if (idx === 39) fill = HOUSE_STYLE.blue.fill;
-              else if (STAR_INDICES.has(idx)) fill = '#334155';
-              return (
-                <g key={`track-${idx}`}>
-                  <rect x={c} y={r} width={1} height={1} fill={fill} stroke="#0F172A" strokeWidth={0.05} />
-                  {STAR_INDICES.has(idx) && (
-                    <text
-                      x={c + 0.5}
-                      y={r + 0.68}
-                      textAnchor="middle"
-                      fontSize={0.55}
-                      fill="#FDE047"
-                      opacity={0.95}
-                    >
-                      ★
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+      <div className="ludo-play-layout">
+        <section className="ludo-board-panel" aria-label={pick('Ludo game board', 'লুডু বোর্ড')}>
+          <div className="ludo-board-frame">
+            <svg className="ludo-board-svg" viewBox="0 0 15 15" role="group" aria-label={pick('Four-house Ludo board. Select a highlighted token to move.', 'চার ঘরের লুডু বোর্ড। চাল দিতে উজ্জ্বল গুটি বেছে নিন।')}>
+              <defs>
+                <linearGradient id="ludo-board-surface" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFFDF6" /><stop offset="1" stopColor="#EAE5D9" /></linearGradient>
+                <linearGradient id="ludo-token-red" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FF9A91" /><stop offset=".5" stopColor="#E4474F" /><stop offset="1" stopColor="#A92835" /></linearGradient>
+                <linearGradient id="ludo-token-green" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#83E8BB" /><stop offset=".5" stopColor="#168E69" /><stop offset="1" stopColor="#086146" /></linearGradient>
+                <linearGradient id="ludo-token-yellow" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFF0A8" /><stop offset=".5" stopColor="#E6AD2F" /><stop offset="1" stopColor="#A97912" /></linearGradient>
+                <linearGradient id="ludo-token-blue" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#A8D2FF" /><stop offset=".5" stopColor="#3978D4" /><stop offset="1" stopColor="#204E9D" /></linearGradient>
+                <filter id="ludo-token-shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0.03" dy="0.08" stdDeviation="0.07" floodColor="#14211D" floodOpacity=".35" /></filter>
+              </defs>
+              <rect x="0" y="0" width="15" height="15" rx=".2" fill="url(#ludo-board-surface)" />
 
-            {/* Colored Home Stretches */}
-            {(Object.keys(HOME_STRETCH) as HouseColor[]).map((color) =>
-              HOME_STRETCH[color].map(([r, c], i) => (
-                <rect
-                  key={`hs-${color}-${i}`}
-                  x={c}
-                  y={r}
-                  width={1}
-                  height={1}
-                  fill={HOUSE_STYLE[color].fill}
-                  fillOpacity={0.78}
-                  stroke="#0F172A"
-                  strokeWidth={0.05}
-                />
-              ))
-            )}
+              {OUTER_LOOP.map(([row, col], index) => {
+                const safe = safeSquares.includes(index);
+                const startColor = HOUSE_ORDER.find((color) => START_OFFSET[color] === index);
+                return (
+                  <g key={`track-${index}`}>
+                    <rect className="ludo-track-cell" x={col} y={row} width="1" height="1" fill={startColor ? HOUSE_STYLE[startColor].fill : safe ? '#E7DDBF' : '#FFFEFA'} />
+                    {safe && <text className="ludo-safe-star" x={col + .5} y={row + .68} textAnchor="middle" aria-hidden="true">★</text>}
+                    {startColor && <circle cx={col + .5} cy={row + .5} r=".1" fill="#fff" opacity=".95" />}
+                  </g>
+                );
+              })}
 
-            {/* 4 Corner Home Yards */}
-            <g>
-              <rect x={0} y={0} width={6} height={6} fill={HOUSE_STYLE.red.fill} fillOpacity={0.85} stroke="#0F172A" strokeWidth={0.08} />
-              <rect x={0.75} y={0.75} width={4.5} height={4.5} rx={0.45} fill="#0F172A" fillOpacity={0.82} />
+              {(Object.keys(HOME_PATHS) as HouseColor[]).map((color) => HOME_PATHS[color].map(([row, col], index) => (
+                <rect className="ludo-home-cell" key={`home-${color}-${index}`} x={col} y={row} width="1" height="1" fill={HOUSE_STYLE[color].fill} />
+              )))}
 
-              <rect x={9} y={0} width={6} height={6} fill={HOUSE_STYLE.green.fill} fillOpacity={0.85} stroke="#0F172A" strokeWidth={0.08} />
-              <rect x={9.75} y={0.75} width={4.5} height={4.5} rx={0.45} fill="#0F172A" fillOpacity={0.82} />
+              {HOUSE_ORDER.map((color) => {
+                const [x, y] = color === 'red' ? [0, 0] : color === 'green' ? [9, 0] : color === 'yellow' ? [9, 9] : [0, 9];
+                return (
+                  <g key={`yard-${color}`}>
+                    <rect x={x} y={y} width="6" height="6" rx=".18" fill={HOUSE_STYLE[color].fill} />
+                    <rect className="ludo-yard-inner" x={x + .55} y={y + .55} width="4.9" height="4.9" rx=".42" />
+                    {YARD_SLOTS[color].map(([row, col], index) => <circle key={`pad-${color}-${index}`} cx={col + .5} cy={row + .5} r=".43" fill={HOUSE_STYLE[color].fill} fillOpacity=".18" stroke={HOUSE_STYLE[color].fill} strokeWidth=".055" />)}
+                  </g>
+                );
+              })}
 
-              <rect x={9} y={9} width={6} height={6} fill={HOUSE_STYLE.yellow.fill} fillOpacity={0.85} stroke="#0F172A" strokeWidth={0.08} />
-              <rect x={9.75} y={9.75} width={4.5} height={4.5} rx={0.45} fill="#0F172A" fillOpacity={0.82} />
+              <polygon points="6,6 7.5,7.5 6,9" fill={HOUSE_STYLE.red.fill} />
+              <polygon points="6,6 9,6 7.5,7.5" fill={HOUSE_STYLE.green.fill} />
+              <polygon points="9,6 9,9 7.5,7.5" fill={HOUSE_STYLE.yellow.fill} />
+              <polygon points="6,9 9,9 7.5,7.5" fill={HOUSE_STYLE.blue.fill} />
+              <circle cx="7.5" cy="7.5" r=".12" fill="#FFF7E7" stroke="#fff" strokeWidth=".04" />
 
-              <rect x={0} y={9} width={6} height={6} fill={HOUSE_STYLE.blue.fill} fillOpacity={0.85} stroke="#0F172A" strokeWidth={0.08} />
-              <rect x={0.75} y={9.75} width={4.5} height={4.5} rx={0.45} fill="#0F172A" fillOpacity={0.82} />
-            </g>
-
-            {/* Yard Pad Circles */}
-            {(Object.keys(YARD_SLOTS) as HouseColor[]).map((color) =>
-              YARD_SLOTS[color].map(([r, c], i) => (
-                <circle
-                  key={`pad-${color}-${i}`}
-                  cx={c + 0.5}
-                  cy={r + 0.5}
-                  r={0.44}
-                  fill={HOUSE_STYLE[color].fill}
-                  fillOpacity={0.22}
-                  stroke={HOUSE_STYLE[color].fill}
-                  strokeWidth={0.07}
-                />
-              ))
-            )}
-
-            {/* Center 4 Home Triangles */}
-            <polygon points="6,6 7.5,7.5 6,9" fill={HOUSE_STYLE.red.fill} stroke="#0F172A" strokeWidth={0.06} />
-            <polygon points="6,6 9,6 7.5,7.5" fill={HOUSE_STYLE.green.fill} stroke="#0F172A" strokeWidth={0.06} />
-            <polygon points="9,6 9,9 7.5,7.5" fill={HOUSE_STYLE.yellow.fill} stroke="#0F172A" strokeWidth={0.06} />
-            <polygon points="6,9 9,9 7.5,7.5" fill={HOUSE_STYLE.blue.fill} stroke="#0F172A" strokeWidth={0.06} />
-            <text x={7.5} y={7.7} textAnchor="middle" fontSize={0.7} fill="#FFF">
-              👑
-            </text>
-
-            {/* Live Tokens */}
-            {allTokenRenderItems.map((tok) => {
-              const st = HOUSE_STYLE[tok.color];
-              const cx = tok.col + 0.5;
-              const cy = tok.row + 0.5;
-              return (
-                <g
-                  key={`tok-${tok.color}-${tok.idx}`}
-                  onClick={() => {
-                    if (!tok.clickable) return;
-                    soundEngine.pop();
-                    sendAction('move_token', { token_index: tok.idx });
-                  }}
-                  style={{ cursor: tok.clickable ? 'pointer' : 'default' }}
-                >
-                  {tok.clickable && (
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={0.48}
-                      fill="none"
-                      stroke="#FDE047"
-                      strokeWidth={0.12}
-                      opacity={0.95}
-                    />
-                  )}
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={0.34}
-                    fill={st.fill}
-                    stroke="#FFFFFF"
-                    strokeWidth={0.08}
-                  />
-                  <text
-                    x={cx}
-                    y={cy + 0.13}
-                    textAnchor="middle"
-                    fontSize={0.35}
-                    fontWeight={800}
-                    fill="#FFFFFF"
+              {tokenItems.map((token) => {
+                const style = HOUSE_STYLE[token.color];
+                const cx = token.col + .5;
+                const cy = token.row + .5;
+                const tokenKey = `${token.color}-${token.index}`;
+                const path = tokenMovePath(token.color, token.previousProgress, token.progress, token.index).map(([row, col]) => ({ x: col + .5, y: row + .5 }));
+                const xFrames = path.map((point) => point.x + token.col - (tokenBoardPoint(token.color, token.progress, token.index)[1]));
+                const yFrames = path.map((point) => point.y + token.row - (tokenBoardPoint(token.color, token.progress, token.index)[0]));
+                const interactive = token.playable && !movePending && !reducedMotion;
+                const targetSize = token.playable ? .48 : token.radius;
+                return (
+                  <g
+                    key={`token-${tokenKey}`}
+                    className={`ludo-token-group ${token.playable ? 'is-playable' : ''} ${movePending && token.playable ? 'is-pending' : ''}`}
+                    role="button"
+                    aria-label={pick(`${style.en} house, ${token.owner}, token ${token.index + 1}${token.playable ? ', selectable' : ''}`, `${style.bn} ঘর, ${token.owner}, গুটি ${token.index + 1}${token.playable ? ', বেছে নেওয়া যাবে' : ''}`)}
+                    aria-pressed={token.playable}
+                    tabIndex={token.playable && !movePending ? 0 : -1}
+                    onClick={() => requestMove(token.index)}
+                    onKeyDown={(event) => {
+                      if (interactive && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        requestMove(token.index);
+                      }
+                    }}
                   >
-                    {tok.idx + 1}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
+                    {token.playable && <circle className="ludo-token-select-ring" cx={cx} cy={cy} r={targetSize} />}
+                    <motion.circle
+                      className="ludo-token-shadow"
+                      cx={cx} cy={cy} r={token.radius + .03}
+                      animate={{ cx: xFrames, cy: yFrames }}
+                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
+                    />
+                    <motion.circle
+                      className="ludo-token-piece"
+                      cx={cx} cy={cy} r={token.radius}
+                      fill={`url(#ludo-token-${token.color})`}
+                      stroke="#FFFDF5" strokeWidth={token.radius > .25 ? .075 : .045}
+                      animate={{ cx: xFrames, cy: yFrames }}
+                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
+                      style={{ filter: 'url(#ludo-token-shadow)' }}
+                    />
+                    <motion.circle
+                      className="ludo-token-gloss"
+                      cx={cx - token.radius * .22} cy={cy - token.radius * .25} r={Math.max(.035, token.radius * .2)}
+                      animate={{ cx: xFrames.map((x) => x - token.radius * .22), cy: yFrames.map((y) => y - token.radius * .25) }}
+                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
+                    />
+                    <motion.text
+                      className="ludo-token-number"
+                      x={cx} y={cy + token.radius * .34}
+                      animate={{ x: xFrames, y: yFrames.map((y) => y + token.radius * .34) }}
+                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
+                    >{token.index + 1}</motion.text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <div className="ludo-board-legend"><span><Shield aria-hidden="true" />{pick('Star squares are safe', 'স্টার ঘর নিরাপদ')}</span><span>{pick('Tap a glowing piece to move', 'চাল দিতে উজ্জ্বল গুটিতে ট্যাপ করুন')}</span></div>
+        </section>
 
-        {/* Turn & Dice Control Card */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className={`glass-card rounded-3xl p-5 text-center space-y-4 border-2 ${curStyle.border}`}>
-            {currentPlayer && (
-              <div className="flex items-center justify-center gap-3">
-                <PlayerAvatar avatarId={currentPlayer.avatar_id} size="md" highlight={isMyTurn} />
-                <div className="text-left">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">
-                    {isMyTurn ? pick('YOUR TURN!', 'আপনার চাল!') : pick('ACTIVE ROLLER', 'এখন খেলছে')}
-                  </div>
-                  <div className="font-display text-xl font-bold">{currentPlayer.nickname}</div>
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {pick(curStyle.en, curStyle.bn)} {pick('House', 'দল')}
-                  </div>
-                </div>
+        <aside className="ludo-controls-panel" aria-label={pick('Dice and game controls', 'ছক্কা ও খেলার নিয়ন্ত্রণ')}>
+          <section className="ludo-turn-card" data-color={currentHouse}>
+            <div className="ludo-current-player">
+              {currentPlayer && <PlayerAvatar avatarId={currentPlayer.avatar_id} size="md" highlight={isMyTurn} />}
+              <div>
+                <span className="ludo-overline">{isMyTurn ? pick('AT THE TABLE', 'আপনার চাল') : pick('CURRENT PLAYER', 'এখন খেলছে')}</span>
+                <strong>{currentPlayer?.nickname || pick('Waiting…', 'অপেক্ষা…')}</strong>
+                <small>{pick(myStyle.en, myStyle.bn)} {pick('house', 'ঘর')} · {membersLabel(houses[currentHouse] || [], playerMap)}</small>
               </div>
-            )}
+            </div>
 
-            {/* Animated Dice Display */}
             <motion.div
-              key={`${lastDice}-${step}`}
-              initial={{ scale: 0.75, rotate: -18 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-              className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl border-2 border-amber-400/50 bg-[var(--bg-canvas)] shadow-inner"
+              key={`dice-${diceValue}-${step}`}
+              className={`ludo-dice ${rollPending ? 'is-rolling' : ''}`}
+              initial={reducedMotion ? false : { scale: .78, rotate: -14, y: 8 }}
+              animate={rollPending && !reducedMotion ? { rotate: [0, 18, -18, 22, -12, 0], y: [0, -7, 0, -5, 0], scale: [1, 1.05, 1] } : { scale: 1, rotate: 0, y: 0 }}
+              transition={rollPending && !reducedMotion ? { duration: .7, repeat: Infinity, ease: 'easeInOut' } : { type: 'spring', stiffness: 350, damping: 22 }}
+              aria-label={diceValue ? pick(`Dice result ${diceValue}`, `ছক্কার ফল ${diceValue}`) : pick('Dice ready', 'ছক্কা প্রস্তুত')}
+              role="img"
             >
-              <span className="text-6xl leading-none select-none">
-                {lastDice ? DICE_GLYPHS[lastDice] : '🎲'}
-              </span>
+              {diceValue ? DICE_PIPS[diceValue].map(([left, top], index) => <i key={index} style={{ left: `${left}%`, top: `${top}%` }} />) : <Dices aria-hidden="true" />}
             </motion.div>
 
-            {step === 'ROLL' ? (
-              canRoll || you.is_host ? (
-                <PartyButton
-                  size="lg"
-                  variant="coral"
-                  className="w-full"
-                  onClick={() => {
-                    soundEngine.spinClick();
-                    sendAction('roll_dice');
-                  }}
-                >
-                  <Dices className="w-5 h-5" />
-                  {canRoll
-                    ? pick('Roll Dice!', 'ছক্কা চালুন!')
-                    : pick(`Roll for ${currentPlayer?.nickname || 'Player'} (Host)`, 'হোস্ট হয়ে চাল দিন')}
-                </PartyButton>
-              ) : (
-                <div className="rounded-2xl bg-white/5 border border-[var(--border-subtle)] p-3 text-xs font-bold text-[var(--text-secondary)]">
-                  {pick(
-                    `Waiting for ${currentPlayer?.nickname || '...'} to roll...`,
-                    `${currentPlayer?.nickname || '...'} ছক্কা চালার অপেক্ষায়...`
-                  )}
-                </div>
-              )
-            ) : (
-              <div className="space-y-2.5">
-                <div className="text-xs font-bold text-amber-300">
-                  {pick(
-                    `Rolled ${lastDice}! Tap a glowing token on the board or pick below:`,
-                    `${lastDice} উঠেছে! বোর্ডে উজ্জ্বল গুটিতে ট্যাপ করুন অথবা নিচে বেছে নিন:`
-                  )}
-                </div>
-                {(canMove || you.is_host) && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {movableIndices.map((idx) => {
-                      const prog = (tokens[currentHouse] || [])[idx] ?? -1;
-                      return (
-                        <PartyButton
-                          key={idx}
-                          size="sm"
-                          variant="emerald"
-                          onClick={() => {
-                            soundEngine.pop();
-                            sendAction('move_token', { token_index: idx });
-                          }}
-                        >
-                          {pick(`Token #${idx + 1}`, `গুটি #${idx + 1}`)}{' '}
-                          <span className="opacity-80 text-[11px]">
-                            ({prog === -1 ? pick('Launch', 'বের করুন') : `${prog}/56`})
-                          </span>
-                        </PartyButton>
-                      );
-                    })}
-                  </div>
-                )}
+            <p className="ludo-turn-hint" aria-live="polite">
+              {rollPending ? pick('Rolling… waiting for the server dice', 'ছক্কা গড়াচ্ছে… সার্ভারের ফলের অপেক্ষা')
+                : movePending ? pick('Move sent. Updating the table…', 'চাল পাঠানো হয়েছে… বোর্ড আপডেট হচ্ছে')
+                  : canMove ? pick(`You rolled ${diceValue}. Choose one of ${movableIndices.length} glowing tokens.`, `${diceValue} উঠেছে। উজ্জ্বল ${movableIndices.length}টি গুটির একটি বেছে নিন।`)
+                    : noValidMove && isMyTurn ? pick('No valid move. Your turn will pass automatically.', 'চাল দেওয়ার সুযোগ নেই। পালা নিজে থেকেই বদলাবে।')
+                      : extraTurn ? pick('Bonus roll unlocked. Roll again!', 'বোনাস চাল পেয়েছেন। আবার ছক্কা দিন!')
+                        : isMyTurn ? pick('Your turn — roll the dice!', 'আপনার চাল — ছক্কা দিন!')
+                          : pick(`Waiting for ${currentPlayer?.nickname || 'the next player'}…`, `${currentPlayer?.nickname || 'পরের খেলোয়াড়'}-এর অপেক্ষা…`)}
+            </p>
+
+            {canRoll && (
+              <button type="button" className="ludo-roll-button" onClick={requestRoll} disabled={rollPending || moving || phase !== 'PLAYING'}>
+                <Dices aria-hidden="true" />{rollPending ? pick('Rolling…', 'ছক্কা গড়াচ্ছে…') : pick('Roll Dice', 'ছক্কা চালুন!')}
+              </button>
+            )}
+
+            {canMove && (
+              <div className="ludo-token-picker" role="group" aria-label={pick('Choose a token', 'গুটি বেছে নিন')}>
+                {movableIndices.map((index) => {
+                  const progress = tokens[currentHouse]?.[index] ?? -1;
+                  return (
+                    <button key={index} type="button" onClick={() => requestMove(index)} disabled={movePending || moving}>
+                      <span className="ludo-picker-token" style={{ background: HOUSE_STYLE[currentHouse].fill }}>{index + 1}</span>
+                      <span>{pick(`Token ${index + 1}`, `গুটি ${index + 1}`)}<small>{progress < 0 ? pick('Launch', 'বের করুন') : `${progress}/${FINISH_PROGRESS}`}</small></span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-secondary)] pt-1">
-              <Star className="w-3.5 h-3.5 text-amber-400" />
-              <span>
-                {pick('★ Star squares are safe from capture!', '★ স্টার ঘরে কোনো গুটি কাটা যাবে না!')}
-              </span>
-            </div>
-          </div>
-        </div>
+            {moving && <div className="ludo-moving-note" role="status"><span />{pick('Token moving cell by cell', 'গুটি ঘর ধরে এগোচ্ছে')}</div>}
+          </section>
+
+          <section className="ludo-quick-controls" aria-label={pick('Personal game settings', 'ব্যক্তিগত খেলার সেটিংস')}>
+            <button type="button" onClick={() => setSoundEnabled(!soundEnabled)} aria-pressed={soundEnabled}>
+              {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}{pick('Sound', 'শব্দ')}<span>{soundEnabled ? pick('On', 'চালু') : pick('Off', 'বন্ধ')}</span>
+            </button>
+            <button type="button" onClick={() => setHapticsEnabled(!hapticsEnabled)} aria-pressed={hapticsEnabled}>
+              <Vibrate aria-hidden="true" />{pick('Haptics', 'কম্পন')}<span>{hapticsEnabled ? pick('On', 'চালু') : pick('Off', 'বন্ধ')}</span>
+            </button>
+          </section>
+
+          <details className="ludo-rules">
+            <summary><HelpCircle aria-hidden="true" />{pick('How to play', 'খেলার নিয়ম')}</summary>
+            <ul>
+              <li>{pick('Roll a six to launch a token from base.', 'ঘর থেকে গুটি বের করতে ৬ তুলুন।')}</li>
+              <li>{pick('Move exactly to the center; an oversized roll is not allowed.', 'ঠিক সংখ্যায় কেন্দ্রে পৌঁছাতে হবে; বেশি উঠলে চাল হবে না।')}</li>
+              <li>{pick('Stars are safe squares. Captures and extra turns follow the host settings.', 'স্টার নিরাপদ ঘর। গুটি কাটা ও বোনাস চাল হোস্টের নিয়মে চলে।')}</li>
+              <li>{pick(`Finish ${tokensToWin} tokens to win this game.`, `জিততে ${tokensToWin}টি গুটি ঘরে নিন।`)}</li>
+            </ul>
+          </details>
+        </aside>
       </div>
-    </div>
+
+      <footer className="ludo-footer-note"><Shield aria-hidden="true" />{pick('Dice and moves are verified by the game server.', 'ছক্কা ও গুটির চাল গেম সার্ভার যাচাই করে।')}<span>{players.length} {pick('players at the table', 'জন খেলোয়াড়')}</span></footer>
+    </main>
   );
 };
+
+function membersLabel(memberIds: string[], playerMap: Record<string, RoomPlayer>): string {
+  return memberIds.map((id) => playerMap[id]?.nickname).filter(Boolean).join(' · ');
+}

@@ -778,6 +778,8 @@ class RoomManager:
                     )
                 action = str(payload.get("action", "")).strip()
                 data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+                if room.selected_game == "ludo" and request_id:
+                    data = {**data, "_request_id": request_id}
 
                 # Shared host timer controls usable across every game
                 if action == "pause_timer":

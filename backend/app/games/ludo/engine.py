@@ -19,6 +19,7 @@ RNG = secrets.SystemRandom()
 HOUSE_ORDER = ("red", "green", "yellow", "blue")
 START_OFFSET = {"red": 0, "green": 13, "yellow": 26, "blue": 39}
 SAFE_GLOBAL_SQUARES = frozenset({0, 8, 13, 21, 26, 34, 39, 47})
+SAFE_START_SQUARES = frozenset(START_OFFSET.values())
 HOUSE_LABELS = {
     "red": ("Red House", "লাল দল"),
     "green": ("Green House", "সবুজ দল"),
@@ -54,18 +55,51 @@ class LudoEngine(BaseGameEngine):
 
     def default_settings(self) -> dict[str, Any]:
         return {
-            "tokens_to_win": 2,  # 2 = Quick Adda, 4 = Classic Full
-            "turn_seconds": 25,
+            "game_mode": "classic",
+            "tokens_to_win": 4,
+            "turn_seconds": 30,
+            "extra_turn_on_six": True,
+            "extra_turn_on_capture": True,
+            "extra_turn_on_home": True,
+            "three_sixes_penalty": True,
+            "safe_zone_mode": "classic",
+            "animation_speed": "normal",
         }
 
     def validate_settings(self, settings: dict[str, Any], player_count: int) -> dict[str, Any]:
         base = {**self.default_settings(), **settings}
-        tokens_to_win = int(base.get("tokens_to_win", 2))
+        try:
+            tokens_to_win = int(base.get("tokens_to_win", 4))
+        except (TypeError, ValueError):
+            tokens_to_win = 4
         if tokens_to_win not in (2, 4):
-            tokens_to_win = 2
+            tokens_to_win = 4
+        try:
+            turn_seconds = int(base.get("turn_seconds", 30))
+        except (TypeError, ValueError):
+            turn_seconds = 30
+        if turn_seconds != 0:
+            turn_seconds = max(15, min(60, turn_seconds))
+        requested_mode = str(base.get("game_mode", "classic"))
+        game_mode = "party" if player_count > 4 else (
+            "team" if requested_mode == "team" and player_count == 4 else "classic"
+        )
+        safe_zone_mode = str(base.get("safe_zone_mode", "classic"))
+        if safe_zone_mode not in ("classic", "starts_only"):
+            safe_zone_mode = "classic"
+        animation_speed = str(base.get("animation_speed", "normal"))
+        if animation_speed not in ("fast", "normal", "relaxed"):
+            animation_speed = "normal"
         return {
+            "game_mode": game_mode,
             "tokens_to_win": tokens_to_win,
-            "turn_seconds": max(15, min(60, int(base.get("turn_seconds", 25)))),
+            "turn_seconds": turn_seconds,
+            "extra_turn_on_six": bool(base.get("extra_turn_on_six", True)),
+            "extra_turn_on_capture": bool(base.get("extra_turn_on_capture", True)),
+            "extra_turn_on_home": bool(base.get("extra_turn_on_home", True)),
+            "three_sixes_penalty": bool(base.get("three_sixes_penalty", True)),
+            "safe_zone_mode": safe_zone_mode,
+            "animation_speed": animation_speed,
         }
 
     def initialize(
@@ -83,13 +117,16 @@ class LudoEngine(BaseGameEngine):
             active_houses = ["red", "yellow"]
         elif len(shuffled) == 3:
             active_houses = ["red", "green", "yellow"]
+        elif validated["game_mode"] == "team":
+            # Four players form two shared-token teams: Red and Blue.
+            active_houses = ["red", "blue"]
         else:
             active_houses = list(HOUSE_ORDER)
 
         houses: dict[str, list[str]] = {c: [] for c in active_houses}
         player_house: dict[str, str] = {}
         for idx, pid in enumerate(shuffled):
-            color = active_houses[idx % len(active_houses)]
+            color = active_houses[idx // 2] if validated["game_mode"] == "team" else active_houses[idx % len(active_houses)]
             houses[color].append(pid)
             player_house[pid] = color
 
@@ -105,7 +142,7 @@ class LudoEngine(BaseGameEngine):
             "phase": "PLAYING",
             "step": "ROLL",  # ROLL | MOVE
             "settings": validated,
-            "is_team_mode": len(shuffled) > 4,
+            "is_team_mode": validated["game_mode"] in ("team", "party"),
             "active_houses": active_houses,
             "houses": houses,
             "player_house": player_house,
@@ -114,6 +151,12 @@ class LudoEngine(BaseGameEngine):
             "current_house": first_house,
             "current_player_id": first_player,
             "tokens": tokens,
+            "safe_global_squares": sorted(
+                SAFE_GLOBAL_SQUARES
+                if validated["safe_zone_mode"] == "classic"
+                else SAFE_START_SQUARES
+            ),
+            "recent_action_ids": [],
             "last_dice": None,
             "movable_indices": [],
             "consecutive_sixes": 0,
@@ -140,8 +183,15 @@ class LudoEngine(BaseGameEngine):
             raise GameError("GAME_OVER", "This Ludo match has already finished.", "লুডু খেলা শেষ হয়ে গেছে।")
 
         cur_pid = state["current_player_id"]
-        if actor_id != cur_pid and not is_host:
+        if actor_id != cur_pid:
             raise GameError("NOT_YOUR_TURN", "Wait for your turn to roll!", "আপনার পালার অপেক্ষা করুন!")
+
+        request_id = str(data.get("_request_id", "")).strip()[:100]
+        if request_id and any(
+            entry.get("player_id") == actor_id and entry.get("request_id") == request_id
+            for entry in state.get("recent_action_ids", [])
+        ):
+            return EngineTransition(state=state)
 
         acting_id = cur_pid
         house = state["current_house"]
@@ -150,17 +200,35 @@ class LudoEngine(BaseGameEngine):
         if action == "roll_dice":
             if state["step"] != "ROLL":
                 raise GameError("MUST_MOVE", "Choose a token to move first!", "আগে একটি গুটি চালান!")
-            return self._do_roll(state, acting_id, house, nick, players)
+            transition = self._do_roll(state, acting_id, house, nick, players)
+            self._remember_action_id(state, actor_id, request_id)
+            return transition
 
         if action == "move_token":
             if state["step"] != "MOVE":
                 raise GameError("MUST_ROLL", "Roll the dice first!", "আগে ছক্কা চালুন!")
-            token_index = int(data.get("token_index", -1))
+            raw_token_index = data.get("token_index", -1)
+            try:
+                token_index = int(raw_token_index)
+            except (TypeError, ValueError):
+                token_index = -1
+            if isinstance(raw_token_index, bool):
+                token_index = -1
             if token_index not in state["movable_indices"]:
                 raise GameError("INVALID_TOKEN", "Select one of the highlighted movable tokens.", "হাইলাইট করা গুটিগুলোর একটি বেছে নিন।")
-            return self._apply_token_move(state, acting_id, house, nick, token_index, players)
+            transition = self._apply_token_move(state, acting_id, house, nick, token_index, players)
+            self._remember_action_id(state, actor_id, request_id)
+            return transition
 
         raise GameError("UNKNOWN_ACTION", f"Unsupported action '{action}'.", f"অজানা অ্যাকশন '{action}'।")
+
+    @staticmethod
+    def _remember_action_id(state: dict[str, Any], player_id: str, request_id: str) -> None:
+        if not request_id:
+            return
+        recent = state.setdefault("recent_action_ids", [])
+        recent.append({"player_id": player_id, "request_id": request_id})
+        del recent[:-128]
 
     def handle_timeout(
         self,
@@ -191,6 +259,9 @@ class LudoEngine(BaseGameEngine):
             return EngineTransition(state=state)
         house = state["player_house"].get(player_id)
         if house and player_id in state["houses"].get(house, []):
+            current_player_leaving = state["current_player_id"] == player_id
+            current_house = state["current_house"]
+            old_house_index = state["active_houses"].index(house) if house in state["active_houses"] else 0
             state["houses"][house].remove(player_id)
             if not state["houses"][house]:
                 if house in state["active_houses"]:
@@ -199,10 +270,16 @@ class LudoEngine(BaseGameEngine):
                 state["phase"] = "FINISHED"
                 state["winner_house"] = state["active_houses"][0] if state["active_houses"] else house
                 return EngineTransition(state=state, clear_timer=True, finished=True)
-            if state["current_player_id"] == player_id:
-                state["turn_house_index"] = state["turn_house_index"] % len(state["active_houses"])
+            if current_player_leaving:
+                state["turn_house_index"] = (
+                    state["active_houses"].index(house)
+                    if state["houses"].get(house)
+                    else old_house_index % len(state["active_houses"])
+                )
                 self._sync_current_turn(state, advance_house=False)
                 return self._turn_transition(state)
+            if current_house in state["active_houses"]:
+                state["turn_house_index"] = state["active_houses"].index(current_house)
         return EngineTransition(state=state)
 
     def serialize_public_state(
@@ -222,6 +299,7 @@ class LudoEngine(BaseGameEngine):
             "current_house": state["current_house"],
             "current_player_id": state["current_player_id"],
             "tokens": {c: list(toks) for c, toks in state["tokens"].items()},
+            "safe_global_squares": list(state["safe_global_squares"]),
             "finished_counts": finished_counts,
             "tokens_to_win": state["settings"]["tokens_to_win"],
             "last_dice": state["last_dice"],
@@ -310,8 +388,8 @@ class LudoEngine(BaseGameEngine):
         state["turns_played"] += 1
 
         if dice == 6:
-            state["consecutive_sixes"] += 1
-            if state["consecutive_sixes"] >= 3:
+            state["consecutive_sixes"] = min(3, state["consecutive_sixes"] + 1)
+            if state["settings"]["three_sixes_penalty"] and state["consecutive_sixes"] >= 3:
                 state["consecutive_sixes"] = 0
                 state["movable_indices"] = []
                 state["last_action_en"] = f"Whoa! {nick} rolled three 6s in a row—turn forfeited! 😅"
@@ -326,13 +404,10 @@ class LudoEngine(BaseGameEngine):
             state["movable_indices"] = []
             state["last_action_en"] = f"{nick} rolled {dice}—no legal move available."
             state["last_action_bn"] = f"{nick} তুলেছে {dice}—কোনো গুটি চালানো যাচ্ছে না।"
+            if dice == 6 and state["settings"]["extra_turn_on_six"]:
+                return self._turn_transition(state)
             self._sync_current_turn(state, advance_house=True)
             return self._turn_transition(state)
-
-        # If all movable tokens share the exact same board position (e.g. all in yard), auto-move for snappy pace!
-        distinct_positions = {state["tokens"][house][idx] for idx in movable}
-        if len(distinct_positions) == 1:
-            return self._apply_token_move(state, acting_id, house, nick, movable[0], players)
 
         state["step"] = "MOVE"
         state["movable_indices"] = movable
@@ -362,7 +437,8 @@ class LudoEngine(BaseGameEngine):
 
         # Capture check on shared outer track
         g_sq = _global_square(house, new_prog)
-        if g_sq is not None and g_sq not in SAFE_GLOBAL_SQUARES:
+        safe_squares = set(state["safe_global_squares"])
+        if g_sq is not None and g_sq not in safe_squares:
             for other_house, other_tokens in state["tokens"].items():
                 if other_house == house:
                     continue
@@ -400,15 +476,19 @@ class LudoEngine(BaseGameEngine):
             state["winner_house"] = house
             return EngineTransition(state=state, events=events, clear_timer=True, finished=True)
 
-        bonus_roll = dice == 6 or captured_any or reached_home
+        bonus_roll = (
+            (dice == 6 and state["settings"]["extra_turn_on_six"])
+            or (captured_any and state["settings"]["extra_turn_on_capture"])
+            or (reached_home and state["settings"]["extra_turn_on_home"])
+        )
         if bonus_roll:
             if cur_prog == -1:
                 state["last_action_en"] = f"{nick} rolled 6 & launched a token! Roll again! 🎲"
                 state["last_action_bn"] = f"{nick} ৬ মেরে নতুন গুটি বের করেছে! আবার চালো! 🎲"
-            elif captured_any:
+            elif captured_any and state["settings"]["extra_turn_on_capture"]:
                 state["last_action_en"] = f"💥 {nick} captured a rival token! Bonus roll!"
                 state["last_action_bn"] = f"💥 {nick} বিপক্ষের গুটি কেটে দিয়েছে! বোনাস চাল!"
-            elif reached_home:
+            elif reached_home and state["settings"]["extra_turn_on_home"]:
                 state["last_action_en"] = f"🏠 Token reached Home! {nick} gets a bonus roll!"
                 state["last_action_bn"] = f"🏠 গুটি বাড়ি পৌঁছেছে! {nick} পেল বোনাস চাল!"
             else:
@@ -449,11 +529,14 @@ class LudoEngine(BaseGameEngine):
     def _turn_transition(self, state: dict[str, Any]) -> EngineTransition:
         token = _new_token()
         state["timer_token"] = token
+        turn_seconds = int(state["settings"]["turn_seconds"])
+        if turn_seconds <= 0:
+            return EngineTransition(state=state, clear_timer=True)
         return EngineTransition(
             state=state,
             next_timer=TimerSpec(
                 phase="PLAYING",
-                seconds=float(state["settings"]["turn_seconds"]),
+                seconds=float(turn_seconds),
                 timer_token=token,
             ),
         )

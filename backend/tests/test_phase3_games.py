@@ -84,6 +84,58 @@ def test_ludo_solo_capture_home_and_25_player_team_mode():
     assert sum(len(v) for v in s25["houses"].values()) == 25
 
 
+def test_ludo_host_cannot_act_out_of_turn_and_roll_request_is_idempotent(monkeypatch):
+    import app.games.ludo.engine as ludo_module
+
+    class FixedDice:
+        @staticmethod
+        def shuffle(values):
+            return None
+
+        @staticmethod
+        def randint(_minimum, _maximum):
+            return 6
+
+    monkeypatch.setattr(ludo_module, "RNG", FixedDice())
+    engine = LudoEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {}, {}).state
+    non_current = next(player.id for player in plist if player.id != state["current_player_id"])
+
+    try:
+        engine.handle_action(state, non_current, "roll_dice", {}, True, pmap)
+        assert False, "Host must not bypass the active player's turn"
+    except GameError as error:
+        assert error.code == "NOT_YOUR_TURN"
+
+    player_id = state["current_player_id"]
+    engine.handle_action(state, player_id, "roll_dice", {"_request_id": "roll-unique-1"}, False, pmap)
+    turns_after_first_roll = state["turns_played"]
+    dice_after_first_roll = state["last_dice"]
+    engine.handle_action(state, player_id, "roll_dice", {"_request_id": "roll-unique-1"}, False, pmap)
+    assert state["turns_played"] == turns_after_first_roll == 1
+    assert state["last_dice"] == dice_after_first_roll == 6
+    assert state["step"] == "MOVE"
+
+
+def test_ludo_classic_team_settings_and_safe_zone_modes():
+    engine = LudoEngine()
+    plist, _ = _make_players(4)
+    state = engine.initialize(plist, {"game_mode": "team", "safe_zone_mode": "starts_only"}, {}).state
+
+    assert state["is_team_mode"] is True
+    assert set(state["active_houses"]) == {"red", "blue"}
+    assert sorted(len(members) for members in state["houses"].values()) == [2, 2]
+    assert state["safe_global_squares"] == [0, 13, 26, 39]
+    assert state["settings"]["tokens_to_win"] == 4
+    assert state["settings"]["turn_seconds"] == 30
+
+    classic = engine.validate_settings({"turn_seconds": 0, "animation_speed": "invalid"}, 2)
+    assert classic["turn_seconds"] == 0
+    assert classic["animation_speed"] == "normal"
+    assert classic["game_mode"] == "classic"
+
+
 def test_killer_killer_privacy_wink_kill_detective_accusation_and_123_killers():
     engine = KillerKillerEngine()
     # Host can pick 1, 2, or 3 killers in lobby

@@ -385,16 +385,31 @@ const LobbyInner: React.FC = () => {
               <>
                 <div>
                   <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Player mode', 'খেলার ধরন')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.game_mode || 'classic')}
+                    onChange={(e) => updateSetting('game_mode', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="classic">{pick('Classic · 2–4 players', 'ক্লাসিক · ২–৪ জন')}</option>
+                    <option value="team" disabled={players.length !== 4}>{pick('Two teams · 2 players each', 'দুই দল · প্রতি দলে ২ জন')}</option>
+                  </select>
+                  {players.length !== 4 && <p className="mt-1 text-[10px] text-[var(--text-secondary)]">{pick('Team mode unlocks with exactly 4 players.', 'ঠিক ৪ জন হলে টিম মোড চালু হবে।')}</p>}
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                     {pick('Tokens to Win', 'জিততে প্রয়োজনীয় গুটি')}
                   </label>
                   <select
                     disabled={!you.is_host}
-                    value={Number(settings.tokens_to_win || 2)}
+                    value={Number(settings.tokens_to_win || 4)}
                     onChange={(e) => updateSetting('tokens_to_win', Number(e.target.value))}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
-                    <option value={2}>{pick('2 Tokens (Quick Adda)', '২টি গুটি (দ্রুত খেলা)')}</option>
-                    <option value={4}>{pick('4 Tokens (Classic Full)', '৪টি গুটি (ক্লাসিক)')}</option>
+                    <option value={4}>{pick('All 4 tokens · Classic', '৪টি গুটি · ক্লাসিক')}</option>
+                    <option value={2}>{pick('2 tokens · Quick game', '২টি গুটি · দ্রুত খেলা')}</option>
                   </select>
                 </div>
                 <div>
@@ -403,14 +418,63 @@ const LobbyInner: React.FC = () => {
                   </label>
                   <select
                     disabled={!you.is_host}
-                    value={Number(settings.turn_seconds || 25)}
+                    value={Number(settings.turn_seconds ?? 30)}
                     onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
-                    {[15, 25, 35, 45].map((s) => (
+                    <option value={0}>{pick('No timer', 'টাইমার নেই')}</option>
+                    {[15, 25, 30, 45, 60].map((s) => (
                       <option key={s} value={s}>{s}s</option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Safe squares', 'নিরাপদ ঘর')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.safe_zone_mode || 'classic')}
+                    onChange={(e) => updateSetting('safe_zone_mode', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="classic">{pick('Classic stars + starts', 'স্টার ও শুরুর ঘর')}</option>
+                    <option value="starts_only">{pick('Starting squares only', 'শুধু শুরুর ঘর')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Token animation', 'গুটির অ্যানিমেশন')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.animation_speed || 'normal')}
+                    onChange={(e) => updateSetting('animation_speed', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="fast">{pick('Fast', 'দ্রুত')}</option>
+                    <option value="normal">{pick('Classic', 'স্বাভাবিক')}</option>
+                    <option value="relaxed">{pick('Relaxed', 'ধীর')}</option>
+                  </select>
+                </div>
+                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {([
+                    ['extra_turn_on_six', 'Extra turn on a six', '৬ উঠলে আবার চাল'],
+                    ['extra_turn_on_capture', 'Extra turn on capture', 'গুটি কাটলে আবার চাল'],
+                    ['extra_turn_on_home', 'Extra turn for reaching home', 'গুটি ঘরে গেলে আবার চাল'],
+                    ['three_sixes_penalty', 'Penalty for three sixes', 'পরপর তিন ছক্কায় চাল বাতিল'],
+                  ] as const).map(([key, labelEn, labelBn]) => (
+                    <label key={key} className="flex min-h-10 items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[10px] sm:text-xs font-semibold">
+                      <span>{pick(labelEn, labelBn)}</span>
+                      <input
+                        type="checkbox"
+                        disabled={!you.is_host}
+                        checked={settings[key] !== false}
+                        onChange={(e) => updateSetting(key, e.target.checked)}
+                        className="h-4 w-4 shrink-0 accent-amber-500"
+                      />
+                    </label>
+                  ))}
                 </div>
               </>
             )}
