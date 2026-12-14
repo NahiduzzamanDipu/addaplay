@@ -133,6 +133,28 @@ const ResultsInner: React.FC = () => {
         </div>
       )}
 
+      {/* Killer Killer Reveal */}
+      {gameId === 'killer_killer' && Array.isArray(results.killer_names) && (
+        <div className="glass-card rounded-3xl p-5 grid sm:grid-cols-2 gap-3 text-center">
+          <div className="rounded-2xl bg-rose-500/15 border border-rose-400/40 p-4">
+            <div className="text-xs font-bold uppercase text-rose-300">
+              {pick('The Secret Killer(s)', 'আসল কিলার ছিল')}
+            </div>
+            <div className="font-display text-xl font-bold mt-1">
+              😉🔪 {(results.killer_names as string[]).join(', ')}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 p-4">
+            <div className="text-xs font-bold uppercase text-amber-300">
+              {pick('Wink Eliminations', 'চোখ মারায় আউট')}
+            </div>
+            <div className="font-display text-2xl font-bold mt-1">
+              💀 {Number(results.kills_count || 0)}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Truth or Dare Awards */}
       {gameId === 'truth_or_dare' && Boolean(results.awards) && (
         <div className="glass-card rounded-3xl p-5 grid sm:grid-cols-3 gap-3 text-center">

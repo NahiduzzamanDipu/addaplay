@@ -22,21 +22,22 @@ def _new_token() -> str:
     return secrets.token_hex(6)
 
 
-def _build_deck() -> list[dict[str, str]]:
+def _build_deck(deck_copies: int = 1, generation: int = 1) -> list[dict[str, str]]:
     deck: list[dict[str, str]] = []
     cid = 1
-    for color in COLORS:
-        deck.append({"cid": f"c{cid}", "color": color, "value": "0"})
-        cid += 1
-        for val in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "reverse", "draw2"):
-            for _ in range(2):
-                deck.append({"cid": f"c{cid}", "color": color, "value": val})
-                cid += 1
-    for _ in range(4):
-        deck.append({"cid": f"c{cid}", "color": "wild", "value": "wild"})
-        cid += 1
-        deck.append({"cid": f"c{cid}", "color": "wild", "value": "wild4"})
-        cid += 1
+    for _ in range(max(1, deck_copies)):
+        for color in COLORS:
+            deck.append({"cid": f"g{generation}_c{cid}", "color": color, "value": "0"})
+            cid += 1
+            for val in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "reverse", "draw2"):
+                for _ in range(2):
+                    deck.append({"cid": f"g{generation}_c{cid}", "color": color, "value": val})
+                    cid += 1
+        for _ in range(4):
+            deck.append({"cid": f"g{generation}_c{cid}", "color": "wild", "value": "wild"})
+            cid += 1
+            deck.append({"cid": f"g{generation}_c{cid}", "color": "wild", "value": "wild4"})
+            cid += 1
     RNG.shuffle(deck)
     return deck
 
@@ -71,12 +72,14 @@ class UnoEngine(BaseGameEngine):
         content: dict[str, Any],
     ) -> EngineTransition:
         validated = self.validate_settings(settings, len(players))
-        deck = _build_deck()
+        n_cards = validated["starting_cards"]
+        needed_cards = len(players) * n_cards + 40
+        deck_copies = max(1, (needed_cards + 107) // 108)
+        deck = _build_deck(deck_copies=deck_copies, generation=1)
         order = [p.id for p in players]
         RNG.shuffle(order)
 
         hands: dict[str, list[dict[str, str]]] = {}
-        n_cards = validated["starting_cards"]
         for pid in order:
             hands[pid] = [deck.pop() for _ in range(n_cards)]
 
@@ -90,6 +93,7 @@ class UnoEngine(BaseGameEngine):
             "turn_order": order,
             "turn_index": 0,
             "direction": 1,
+            "deck_generation": 1,
             "draw_pile": deck,
             "discard_pile": [first_card],
             "active_color": first_card["color"] if first_card["color"] != "wild" else RNG.choice(COLORS),
@@ -360,7 +364,9 @@ class UnoEngine(BaseGameEngine):
         for _ in range(count):
             if not state["draw_pile"]:
                 if len(state["discard_pile"]) <= 1:
-                    state["draw_pile"] = _build_deck()
+                    next_gen = int(state.get("deck_generation", 1)) + 1
+                    state["deck_generation"] = next_gen
+                    state["draw_pile"] = _build_deck(deck_copies=1, generation=next_gen)
                 else:
                     top = state["discard_pile"][-1]
                     recycled = state["discard_pile"][:-1]

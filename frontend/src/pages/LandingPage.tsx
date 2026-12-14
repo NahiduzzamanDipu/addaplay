@@ -106,11 +106,11 @@ export const LandingPage: React.FC = () => {
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Users className="w-3.5 h-3.5 text-amber-400" />
-                  {pick('2–20 players · Zero login', '২–২০ জন · লগইন ছাড়াই')}
+                  {pick('2–25 players · Zero login', '২–২৫ জন · লগইন ছাড়াই')}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Flame className="w-3.5 h-3.5 text-rose-400" />
-                  {pick('10 Live Party Games', '১০টি লাইভ পার্টি গেম')}
+                  {pick('13 Unique Party Games', '১৩টি ভিন্ন স্বাদের গেম')}
                 </span>
               </div>
             </motion.div>

@@ -371,6 +371,35 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               </div>
             )}
 
+            {room.status === 'lobby' && (() => {
+              const minLimit = Math.max(2, players.length);
+              return (
+                <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="uppercase tracking-wider text-[var(--text-secondary)]">
+                      {t('playerLimit')}
+                    </span>
+                    <span className="font-display text-base font-bold text-amber-400">
+                      {room.max_players} / 25
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={minLimit}
+                    max={25}
+                    value={Math.max(minLimit, room.max_players)}
+                    onChange={(e) => send('host_update_room', { max_players: Number(e.target.value) })}
+                    className="w-full cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] font-semibold text-[var(--text-secondary)]">
+                    <span>{minLimit}</span>
+                    {minLimit < 23 && <span>{Math.round((minLimit + 25) / 2)}</span>}
+                    <span>25</span>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                 {pick('Manage Players', 'খেলোয়াড় পরিচালনা')}

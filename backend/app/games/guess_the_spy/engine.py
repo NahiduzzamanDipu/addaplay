@@ -78,8 +78,7 @@ class GuessTheSpyEngine(BaseGameEngine):
 
     def validate_settings(self, settings: dict[str, Any], player_count: int) -> dict[str, Any]:
         base = {**self.default_settings(), **settings}
-        max_spies = max(1, (max(3, player_count) - 1) // 2)
-        spy_count = max(1, min(int(base.get("spy_count", 1)), max_spies))
+        spy_count = max(1, min(3, int(base.get("spy_count", 1))))
         difficulty = str(base.get("difficulty", "mixed"))
         if difficulty not in ("mixed", "easy", "medium", "hard"):
             difficulty = "mixed"
@@ -102,6 +101,18 @@ class GuessTheSpyEngine(BaseGameEngine):
             "tie_break_rule": tie_break,
             "spy_win_threshold": threshold,
         }
+
+    def validate_start(self, players: list[RoomPlayer], settings: dict[str, Any]) -> None:
+        super().validate_start(players, settings)
+        validated = self.validate_settings(settings, len(players))
+        spy_count = validated["spy_count"]
+        min_needed = max(self.meta.min_players, spy_count * 2 + 1)
+        if len(players) < min_needed:
+            raise GameError(
+                "NOT_ENOUGH_PLAYERS",
+                f"At least {min_needed} players are required for {spy_count} spies.",
+                f"{spy_count} জন স্পাই নিয়ে খেলতে কমপক্ষে {min_needed} জন খেলোয়াড় প্রয়োজন।",
+            )
 
     def initialize(
         self,
@@ -128,7 +139,8 @@ class GuessTheSpyEngine(BaseGameEngine):
         chosen_pair = RNG.choice(word_pairs)
         validated = self.validate_settings(settings, len(players))
         player_ids = [p.id for p in players]
-        spy_ids = RNG.sample(player_ids, validated["spy_count"])
+        max_safe_spies = max(1, (len(players) - 1) // 2)
+        spy_ids = RNG.sample(player_ids, min(validated["spy_count"], max_safe_spies))
         turn_order = list(player_ids)
         RNG.shuffle(turn_order)
 

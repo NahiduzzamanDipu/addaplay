@@ -44,6 +44,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
   const phase = String(publicState.phase || 'SECRET_REVEAL');
   const roundNumber = Number(publicState.round_number || 1);
+  const spyCountTotal = Number(publicState.spy_count_total || 1);
   const aliveIds = (publicState.alive_ids as string[]) || [];
   const confirmedIds = (publicState.confirmed_word_ids as string[]) || [];
   const currentTurnId = publicState.current_turn_player_id as string | null;
@@ -92,7 +93,10 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             </div>
             <div className="text-xs text-slate-300 mt-1">
               {pick('Category:', 'বিষয়:')} <strong className="text-white">{pick(catEn, catBn)}</strong> ·{' '}
-              {aliveIds.length} {pick('alive', 'সক্রিয়')}
+              {aliveIds.length} {pick('alive', 'সক্রিয়')} ·{' '}
+              <strong className="text-amber-300">
+                🕵️ {spyCountTotal} {pick(spyCountTotal === 1 ? 'Spy' : 'Spies', 'জন স্পাই')}
+              </strong>
             </div>
           </div>
           <TimerPill timer={timer} />

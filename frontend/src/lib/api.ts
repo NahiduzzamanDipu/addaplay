@@ -61,6 +61,7 @@ export const api = {
     max_players: number;
     privacy: 'private' | 'public';
     selected_game: string;
+    game_settings?: Record<string, unknown>;
   }) =>
     request<{
       room_code: string;

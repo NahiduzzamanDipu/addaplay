@@ -14,9 +14,11 @@ export const CreateRoomPage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const [nickname, setNickname] = useState('');
-  const [maxPlayers, setMaxPlayers] = useState(10);
+  const [maxPlayers, setMaxPlayers] = useState(25);
   const [privacy, setPrivacy] = useState<'private' | 'public'>('private');
   const [selectedGame, setSelectedGame] = useState(searchParams.get('game') || 'guess_the_spy');
+  const [spyCount, setSpyCount] = useState<1 | 2 | 3>(1);
+  const [killerCount, setKillerCount] = useState<1 | 2 | 3>(1);
   const [playableGames, setPlayableGames] = useState<GameCatalogItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +54,12 @@ export const CreateRoomPage: React.FC = () => {
         max_players: maxPlayers,
         privacy,
         selected_game: selectedGame,
+        game_settings:
+          selectedGame === 'guess_the_spy'
+            ? { spy_count: spyCount }
+            : selectedGame === 'killer_killer'
+            ? { killer_count: killerCount }
+            : undefined,
       });
       saveRoomSession({
         roomCode: res.room_code,
@@ -125,16 +133,16 @@ export const CreateRoomPage: React.FC = () => {
               id="max-players"
               type="range"
               min={2}
-              max={20}
+              max={25}
               value={maxPlayers}
               onChange={(e) => setMaxPlayers(Number(e.target.value))}
               className="w-full cursor-pointer"
             />
             <div className="flex justify-between text-[10px] font-semibold text-[var(--text-secondary)]">
               <span>2</span>
-              <span>8</span>
-              <span>14</span>
-              <span>20</span>
+              <span>10</span>
+              <span>18</span>
+              <span>25</span>
             </div>
           </div>
 
@@ -193,6 +201,94 @@ export const CreateRoomPage: React.FC = () => {
                     </div>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Optional Spy Count Picker when Guess the Spy is selected */}
+          {selectedGame === 'guess_the_spy' && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs sm:text-sm font-bold">
+                  🕵️ {pick('Number of Spies (Optional)', 'স্পাই সংখ্যা (ইচ্ছামতো বাছুন)')}
+                </span>
+                <span className="text-[11px] font-semibold text-amber-400">
+                  {spyCount} {pick(spyCount === 1 ? 'Spy' : 'Spies', 'জন স্পাই')}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 2, 3] as const).map((cnt) => {
+                  const minRec = cnt * 2 + 1;
+                  const active = spyCount === cnt;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => {
+                        setSpyCount(cnt);
+                        if (maxPlayers < minRec) {
+                          setMaxPlayers(minRec);
+                        }
+                      }}
+                      className={`rounded-xl sm:rounded-2xl border p-2.5 text-center transition-all cursor-pointer ${
+                        active
+                          ? 'border-amber-400 bg-amber-500/15 text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-amber-400/50'
+                      }`}
+                    >
+                      <div className="font-display text-base sm:text-lg font-bold">
+                        {cnt} {pick(cnt === 1 ? 'Spy' : 'Spies', 'জন')}
+                      </div>
+                      <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                        {minRec}+ {t('playersLabel')}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Optional Killer Count Picker when Killer Killer is selected */}
+          {selectedGame === 'killer_killer' && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs sm:text-sm font-bold">
+                  😉 {pick('Number of Killers (Optional)', 'কিলার সংখ্যা (ইচ্ছামতো বাছুন)')}
+                </span>
+                <span className="text-[11px] font-semibold text-rose-400">
+                  {killerCount} {pick(killerCount === 1 ? 'Killer' : 'Killers', 'জন কিলার')}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 2, 3] as const).map((cnt) => {
+                  const minRec = cnt * 2 + 2;
+                  const active = killerCount === cnt;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => {
+                        setKillerCount(cnt);
+                        if (maxPlayers < minRec) {
+                          setMaxPlayers(minRec);
+                        }
+                      }}
+                      className={`rounded-xl sm:rounded-2xl border p-2.5 text-center transition-all cursor-pointer ${
+                        active
+                          ? 'border-rose-400 bg-rose-500/15 text-[var(--text-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-rose-400/50'
+                      }`}
+                    >
+                      <div className="font-display text-base sm:text-lg font-bold">
+                        {cnt} {pick(cnt === 1 ? 'Killer' : 'Killers', 'জন')}
+                      </div>
+                      <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                        {minRec}+ {t('playersLabel')}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

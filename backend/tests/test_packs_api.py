@@ -23,20 +23,23 @@ def test_health_and_games_catalog(client):
 
     assert games_res.status_code == 200
     body = games_res.json()
-    assert body["total"] == 10
-    assert len(body["categories"]) == 7
+    assert body["total"] == 13
+    assert len(body["categories"]) == 8
     playable_ids = {g["id"] for g in body["games"] if g["playable"]}
     assert playable_ids == {
         "guess_the_spy",
-        "imposter_word",
-        "truth_or_dare",
-        "most_likely_to",
-        "mafia",
+        "ludo",
+        "killer_killer",
+        "chor_police",
+        "draw_and_guess",
+        "snakes_and_ladders",
+        "housie_bingo",
+        "pass_the_bomb",
         "uno",
         "charades",
-        "word_association",
-        "never_have_i_ever",
         "gk_quiz",
+        "truth_or_dare",
+        "most_likely_to",
     }
 
 
@@ -44,10 +47,15 @@ def test_health_and_games_catalog(client):
     "slug,expected_id",
     [
         ("guess-the-spy", "guess_the_spy"),
-        ("imposter-word", "imposter_word"),
+        ("ludo", "ludo"),
+        ("killer-killer", "killer_killer"),
+        ("chor-police", "chor_police"),
+        ("draw-and-guess", "draw_and_guess"),
+        ("snakes-and-ladders", "snakes_and_ladders"),
+        ("housie-bingo", "housie_bingo"),
+        ("pass-the-bomb", "pass_the_bomb"),
         ("truth-or-dare", "truth_or_dare"),
         ("most-likely-to", "most_likely_to"),
-        ("mafia", "mafia"),
         ("uno", "uno"),
     ],
 )

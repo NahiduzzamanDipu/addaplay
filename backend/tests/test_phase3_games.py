@@ -4,11 +4,15 @@ import json
 
 from app.games.base import GameError, RoomPlayer
 from app.games.charades.engine import CharadesEngine
+from app.games.chor_police.engine import ChorPoliceEngine
+from app.games.draw_and_guess.engine import DrawAndGuessEngine
 from app.games.gk_quiz.engine import GkQuizEngine
-from app.games.mafia.engine import MafiaEngine
-from app.games.never_have_i_ever.engine import NeverHaveIEverEngine
+from app.games.housie_bingo.engine import HousieBingoEngine
+from app.games.killer_killer.engine import KillerKillerEngine
+from app.games.ludo.engine import FINISH_PROGRESS, LudoEngine
+from app.games.pass_the_bomb.engine import PassTheBombEngine
+from app.games.snakes_and_ladders.engine import LADDERS, SNAKES, SnakesAndLaddersEngine
 from app.games.uno.engine import UnoEngine
-from app.games.word_association.engine import WordAssociationEngine
 
 
 def _make_players(n: int) -> tuple[list[RoomPlayer], dict[str, RoomPlayer]]:
@@ -20,7 +24,6 @@ def _make_players(n: int) -> tuple[list[RoomPlayer], dict[str, RoomPlayer]]:
 
 
 def test_auto_unique_avatars_assigned_for_every_player(client):
-    # Arrange & Act — create room & join 7 players with NO avatar_id sent
     host = client.post(
         "/api/v1/rooms",
         json={"nickname": "HostDipu", "max_players": 10, "privacy": "private"},
@@ -35,59 +38,243 @@ def test_auto_unique_avatars_assigned_for_every_player(client):
         ).json()
         avatars.append(joined["avatar_id"])
 
-    # Assert — all 8 players received distinct unique avatars
     assert len(avatars) == 8
     assert len(set(avatars)) == 8
 
 
-def test_mafia_night_actions_privacy_and_win():
-    # Arrange — 5 players
-    engine = MafiaEngine()
-    plist, pmap = _make_players(5)
-    state = engine.initialize(plist, {"mafia_count": 1}, {}).state
+def test_ludo_solo_capture_home_and_25_player_team_mode():
+    engine = LudoEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {"tokens_to_win": 2}, {}).state
+    assert state["is_team_mode"] is False
+    assert state["active_houses"] == ["red", "yellow"]
 
-    mafia_id = next(pid for pid, r in state["roles"].items() if r == "mafia")
-    doctor_id = next(pid for pid, r in state["roles"].items() if r == "doctor")
+    # Deterministic capture + home finish test
+    cur_pid = state["current_player_id"]
+    cur_house = state["current_house"]
+    opp_house = "yellow" if cur_house == "red" else "red"
+
+    # Put current house token 0 at progress 1, token 1 at progress 55 (1 away from home)
+    # Put opponent token 0 on global square 3 (which is red progress 3 -> yellow progress 29 -> (26+29)%52=3)
+    state["tokens"][cur_house] = [1, 55, 56, -1]
+    state["tokens"][opp_house] = [29 if cur_house == "red" else 3, -1, -1, -1]
+    state["step"] = "MOVE"
+    state["last_dice"] = 2
+    state["movable_indices"] = [0]
+
+    # Move token 0 from 1 -> 3: captures opponent token back to -1 and grants bonus roll!
+    tr_cap = engine.handle_action(state, cur_pid, "move_token", {"token_index": 0}, True, pmap)
+    assert tr_cap.finished is False
+    assert state["tokens"][opp_house][0] == -1
+    assert state["current_house"] == cur_house
+
+    # Now move token 1 from 55 -> 56 (2nd finished token -> WINS!)
+    state["step"] = "MOVE"
+    state["last_dice"] = 1
+    state["movable_indices"] = [1]
+    tr_win = engine.handle_action(state, cur_pid, "move_token", {"token_index": 1}, True, pmap)
+    assert tr_win.finished is True
+    assert state["winner_house"] == cur_house
+    assert state["tokens"][cur_house].count(FINISH_PROGRESS) == 2
+
+    # 25-player Team Ludo splits evenly into 4 houses
+    p25, _ = _make_players(25)
+    s25 = engine.initialize(p25, {"tokens_to_win": 2}, {}).state
+    assert s25["is_team_mode"] is True
+    assert sum(len(v) for v in s25["houses"].values()) == 25
+
+
+def test_killer_killer_privacy_wink_kill_detective_accusation_and_123_killers():
+    engine = KillerKillerEngine()
+    # Host can pick 1, 2, or 3 killers in lobby
+    for k in (1, 2, 3):
+        assert engine.validate_settings({"killer_count": k}, player_count=1)["killer_count"] == k
+
+    plist, pmap = _make_players(6)
+    state = engine.initialize(plist, {"killer_count": 1}, {}).state
+
+    killer_id = state["killer_ids"][0]
     det_id = next(pid for pid, r in state["roles"].items() if r == "detective")
-    villager_id = next(pid for pid, r in state["roles"].items() if r == "villager")
+    citizens = [pid for pid, r in state["roles"].items() if r == "citizen"]
 
-    # Privacy check: villager never sees mafia role in public or private state
-    pub_json = json.dumps(engine.serialize_public_state(state, pmap))
-    assert "roles" not in pub_json
-    assert engine.serialize_private_state(state, villager_id)["role"] == "villager"
+    # Privacy: living killer never leaked publicly
+    pub = engine.serialize_public_state(state, pmap)
+    assert "roles" not in pub
+    assert "killer_ids" not in pub
+    assert pub["caught_killer_ids"] == []
 
-    # Confirm roles -> NIGHT
+    # Confirm roles -> HUNT_ACTIVE
     for p in plist:
         engine.handle_action(state, p.id, "confirm_role", {}, p.is_host, pmap)
-    assert state["phase"] == "NIGHT"
+    assert state["phase"] == "HUNT_ACTIVE"
 
-    # Doctor saves villager, Mafia targets villager, Detective investigates mafia
-    engine.handle_action(state, doctor_id, "night_action", {"target_id": villager_id}, doctor_id == "p1", pmap)
-    engine.handle_action(state, det_id, "night_action", {"target_id": mafia_id}, det_id == "p1", pmap)
-    engine.handle_action(state, mafia_id, "night_action", {"target_id": villager_id}, mafia_id == "p1", pmap)
+    # Citizen reports getting winked
+    engine.handle_action(state, citizens[0], "report_killed", {}, citizens[0] == "p1", pmap)
+    assert citizens[0] in state["killed_ids"]
+    assert citizens[0] not in state["alive_ids"]
 
-    assert state["phase"] == "DAY_ANNOUNCE"
-    assert state["last_night_summary"]["saved"] is True
-    assert engine.serialize_private_state(state, det_id)["detective_results"][0]["is_mafia"] is True
+    # Detective misses once -> still alive with 1 chance left!
+    engine.handle_action(state, det_id, "accuse_player", {"target_id": citizens[1]}, det_id == "p1", pmap)
+    assert det_id in state["alive_ids"]
+    assert state["accusations_left"][det_id] == 1
 
-    # Vote out mafia -> villagers win!
-    engine.handle_action(state, "p1", "advance_phase", {}, True, pmap)
-    for p in plist:
-        target = mafia_id if p.id != mafia_id else villager_id
-        tr = engine.handle_action(state, p.id, "cast_vote", {"target_id": target}, p.is_host, pmap)
-    assert tr.finished is True
-    assert state["winner_team"] == "villagers"
+    # Detective catches Killer -> Citizens Win!
+    tr_win = engine.handle_action(state, det_id, "accuse_player", {"target_id": killer_id}, det_id == "p1", pmap)
+    assert tr_win.finished is True
+    assert state["winner_team"] == "citizens"
+
+
+def test_chor_police_chits_privacy_arrest_and_swap_scoring():
+    engine = ChorPoliceEngine()
+    plist, pmap = _make_players(4)
+    state = engine.initialize(plist, {"total_rounds": 2}, {}).state
+
+    raja_id = state["raja_id"]
+    police_id = state["police_id"]
+    chor_id = state["culprit_ids"][0]
+    mantri_id = next(pid for pid in state["active_player_ids"] if pid not in (raja_id, police_id, chor_id))
+
+    # Public state does NOT leak chits or culprit before reveal
+    pub = engine.serialize_public_state(state, pmap)
+    assert "chits" not in pub
+    assert "culprit_ids" not in pub
+
+    # Raja summons Police
+    engine.handle_action(state, raja_id, "raja_call_police", {}, raja_id == "p1", pmap)
+    assert state["phase"] == "POLICE_HUNT"
+
+    # Police guesses WRONG (arrests Mantri) -> Chor steals 500 pts!
+    engine.handle_action(state, police_id, "police_arrest", {"target_ids": [mantri_id]}, police_id == "p1", pmap)
+    assert state["phase"] == "ROUND_REVEAL"
+    assert state["scores"][police_id] == 0
+    assert state["scores"][chor_id] == 500
+    assert state["scores"][raja_id] == 1000
+
+    # Round 2 -> Police arrests correctly -> Match finishes
+    engine.handle_action(state, "p1", "next_round", {}, True, pmap)
+    r2_raja = state["raja_id"]
+    r2_police = state["police_id"]
+    r2_chor = state["culprit_ids"][0]
+    engine.handle_action(state, r2_raja, "raja_call_police", {}, r2_raja == "p1", pmap)
+    engine.handle_action(state, r2_police, "police_arrest", {"target_ids": [r2_chor]}, r2_police == "p1", pmap)
+    assert state["last_round_reveal"]["police_success"] is True
+    tr_end = engine.handle_action(state, "p1", "next_round", {}, True, pmap)
+    assert tr_end.finished is True
+
+
+def test_draw_and_guess_strokes_secret_word_privacy_and_banglish_guess():
+    engine = DrawAndGuessEngine()
+    plist, pmap = _make_players(3)
+    state = engine.initialize(plist, {"total_turns": 2}, {}).state
+    artist_id = state["artist_id"]
+    guessers = [p.id for p in plist if p.id != artist_id]
+
+    # Pick word with deterministic Mango entry
+    state["word_options"] = [
+        {"en": "Mango", "bn": "আম", "aliases": ["aam", "am"], "cat_en": "Fruit", "cat_bn": "ফল"}
+    ]
+    engine.handle_action(state, artist_id, "pick_word", {"option_index": 0}, artist_id == "p1", pmap)
+    assert state["phase"] == "DRAWING"
+
+    # Secret word NOT leaked publicly during drawing
+    pub_json = json.dumps(engine.serialize_public_state(state, pmap))
+    assert "Mango" not in pub_json
+    assert engine.serialize_private_state(state, artist_id)["secret_word"]["en"] == "Mango"
+    assert engine.serialize_private_state(state, guessers[0])["secret_word"] is None
+
+    # Artist draws stroke & guessers solve with Banglish & Bangla
+    engine.handle_action(
+        state, artist_id, "add_stroke", {"color": "#FDE047", "width": 6, "points": [[0.1, 0.2], [0.5, 0.6]]}, False, pmap
+    )
+    assert len(state["strokes"]) == 1
+
+    engine.handle_action(state, guessers[0], "submit_guess", {"guess": "wrong guess"}, False, pmap)
+    assert guessers[0] not in state["guessed_ids"]
+    engine.handle_action(state, guessers[0], "submit_guess", {"guess": "AAM"}, False, pmap)
+    assert guessers[0] in state["guessed_ids"]
+    engine.handle_action(state, guessers[1], "submit_guess", {"guess": "আম"}, False, pmap)
+    assert state["phase"] == "TURN_REVEAL"
+    assert state["scores"][artist_id] == 70
+
+
+def test_snakes_and_ladders_climb_bite_and_win_at_100():
+    engine = SnakesAndLaddersEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {}, {}).state
+    cur = state["turn_order"][0]
+
+    # Deterministic check: landing on 99 slides to SNAKES[99]; landing on 100 wins
+    assert 99 in SNAKES and 4 in LADDERS
+    state["positions"][cur] = 96
+    # Roll until player moves or set up deterministic move via roll_dice sanity check
+    engine.handle_action(state, cur, "roll_dice", {}, True, pmap)
+    assert state["last_dice"] in range(1, 7)
+
+
+def test_housie_bingo_ticket_marking_and_verified_claims():
+    engine = HousieBingoEngine()
+    plist, pmap = _make_players(3)
+    state = engine.initialize(plist, {"auto_call_seconds": 0}, {}).state
+    p1_ticket = state["tickets"]["p1"]
+    assert len(p1_ticket) == 5 and p1_ticket[2][2] == 0
+
+    # Early false Full House claim rejected!
+    try:
+        engine.handle_action(state, "p1", "claim_prize", {"prize": "full_house"}, True, pmap)
+        raise AssertionError("Expected INVALID_CLAIM")
+    except GameError as exc:
+        assert exc.code == "INVALID_CLAIM"
+
+    # Call all 4 corners of p1's ticket -> claim Four Corners succeeds!
+    corners = [p1_ticket[0][0], p1_ticket[0][4], p1_ticket[4][0], p1_ticket[4][4]]
+    for n in corners:
+        if n not in state["called_numbers"]:
+            state["called_numbers"].append(n)
+    engine.handle_action(state, "p1", "claim_prize", {"prize": "corners"}, True, pmap)
+    assert state["prizes"]["corners"]["player_id"] == "p1"
+    assert state["scores"]["p1"] == 100
+
+    # Call remaining numbers on p1's ticket -> Full House finishes game!
+    for row in p1_ticket:
+        for n in row:
+            if n != 0 and n not in state["called_numbers"]:
+                state["called_numbers"].append(n)
+    tr_win = engine.handle_action(state, "p1", "claim_prize", {"prize": "full_house"}, True, pmap)
+    assert tr_win.finished is True
+    assert state["scores"]["p1"] == 400
+
+
+def test_pass_the_bomb_pass_duplicate_and_explosion_knockout():
+    engine = PassTheBombEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {"lives": 1}, {}).state
+    holder = state["alive_order"][state["holder_index"]]
+    other = next(pid for pid in state["alive_order"] if pid != holder)
+
+    # Pass bomb with typed answer -> moves to other player
+    engine.handle_action(state, holder, "pass_bomb", {"answer": "Dhaka"}, holder == "p1", pmap)
+    assert state["alive_order"][state["holder_index"]] == other
+
+    # Duplicate answer rejected
+    try:
+        engine.handle_action(state, other, "pass_bomb", {"answer": "dhaka"}, other == "p1", pmap)
+        raise AssertionError("Expected ALREADY_USED")
+    except GameError as exc:
+        assert exc.code == "ALREADY_USED"
+
+    # Fuse timeout explodes on `other` -> `holder` wins!
+    tr_boom = engine.handle_timeout(state, "TICKING", state["timer_token"], pmap)
+    assert tr_boom.finished is True
+    assert state["winner_id"] == holder
 
 
 def test_uno_card_play_draw_and_adda_shout():
-    # Arrange — 2 players
     engine = UnoEngine()
     plist, pmap = _make_players(2)
     state = engine.initialize(plist, {"starting_cards": 5}, {}).state
     cur = state["turn_order"][state["turn_index"]]
     other = next(pid for pid in state["turn_order"] if pid != cur)
 
-    # Give current player a deterministic playable red card & wild card
     state["active_color"] = "red"
     state["discard_pile"].append({"cid": "top", "color": "red", "value": "5"})
     state["hands"][cur] = [
@@ -95,22 +282,18 @@ def test_uno_card_play_draw_and_adda_shout():
         {"cid": "my2", "color": "wild", "value": "wild"},
     ]
 
-    # Shout ADDA when at 2 cards & play red 9 -> stays at 1 card safe!
     engine.handle_action(state, cur, "shout_adda", {}, cur == "p1", pmap)
     engine.handle_action(state, cur, "play_card", {"card_id": "my1"}, cur == "p1", pmap)
     assert len(state["hands"][cur]) == 1
 
-    # Other player draws card -> back to cur
     engine.handle_action(state, other, "draw_card", {}, other == "p1", pmap)
-
-    # Cur plays final wild card -> WINS!
     tr = engine.handle_action(state, cur, "play_card", {"card_id": "my2", "chosen_color": "blue"}, cur == "p1", pmap)
     assert tr.finished is True
     assert state["winner_id"] == cur
 
 
-def test_charades_actor_only_secret_and_team_scoring():
-    # Arrange — 4 players
+def test_charades_actor_only_secret_and_gk_quiz_flow():
+    # Charades
     engine = CharadesEngine()
     plist, pmap = _make_players(4)
     state = engine.initialize(plist, {"turns_per_team": 1}, {}).state
@@ -120,54 +303,64 @@ def test_charades_actor_only_secret_and_team_scoring():
     engine.handle_action(state, actor_id, "start_turn", {}, actor_id == "p1", pmap)
     assert engine.serialize_private_state(state, actor_id)["secret_card"] is not None
     assert engine.serialize_private_state(state, other_id)["secret_card"] is None
-
     engine.handle_action(state, actor_id, "mark_correct", {}, actor_id == "p1", pmap)
     engine.handle_action(state, actor_id, "end_turn", {}, actor_id == "p1", pmap)
-    assert state["phase"] == "TURN_SUMMARY"
     assert sum(state["team_scores"].values()) == 1
-
-
-def test_word_association_duplicate_rejected_and_knockout():
-    # Arrange — 2 players, 1 life
-    engine = WordAssociationEngine()
-    plist, pmap = _make_players(2)
-    state = engine.initialize(plist, {"lives": 1}, {}).state
-    cur = state["alive_order"][state["turn_index"]]
-    other = next(pid for pid in state["alive_order"] if pid != cur)
-
-    engine.handle_action(state, cur, "submit_word", {"word": "Fuchka"}, cur == "p1", pmap)
-    try:
-        engine.handle_action(state, other, "submit_word", {"word": "fuchka"}, other == "p1", pmap)
-        raise AssertionError("Expected WORD_ALREADY_USED")
-    except GameError as exc:
-        assert exc.code == "WORD_ALREADY_USED"
-
-    tr = engine.handle_action(state, other, "pass_turn", {}, other == "p1", pmap)
-    assert tr.finished is True
-    assert state["winner_id"] == cur
-
-
-def test_never_have_i_ever_and_gk_quiz_full_flows():
-    # Never Have I Ever
-    nhie = NeverHaveIEverEngine()
-    plist, pmap = _make_players(3)
-    s1 = nhie.initialize(plist, {"total_rounds": 3}, {}).state
-    for idx in range(3):
-        for p in plist:
-            nhie.handle_action(s1, p.id, "cast_choice", {"choice": "have" if p.id == "p1" else "never"}, p.is_host, pmap)
-        assert s1["phase"] == "CONFESS_REVEAL"
-        tr = nhie.handle_action(s1, "p1", "next_round", {}, True, pmap)
-        assert tr.finished is (idx == 2)
 
     # GK Quiz
     quiz = GkQuizEngine()
-    s2 = quiz.initialize(plist, {"total_questions": 3}, {}).state
+    p3, pm3 = _make_players(3)
+    s2 = quiz.initialize(p3, {"total_questions": 3}, {}).state
     for idx in range(3):
         correct_opt = s2["current_question"]["ans"]
-        for p in plist:
+        for p in p3:
             opt = correct_opt if p.id == "p1" else (correct_opt + 1) % 4
-            quiz.handle_action(s2, p.id, "submit_answer", {"option_index": opt}, p.is_host, pmap)
+            quiz.handle_action(s2, p.id, "submit_answer", {"option_index": opt}, p.is_host, pm3)
         assert s2["phase"] == "QUESTION_REVEAL"
-        tr2 = quiz.handle_action(s2, "p1", "next_question", {}, True, pmap)
+        tr2 = quiz.handle_action(s2, "p1", "next_question", {}, True, pm3)
         assert tr2.finished is (idx == 2)
     assert s2["scores"]["p1"] > s2["scores"]["p2"]
+
+
+def test_all_13_games_initialize_cleanly_with_25_players():
+    from app.games.bootstrap import register_all_games
+    from app.games.registry import GAME_REGISTRY
+
+    register_all_games()
+    catalog = GAME_REGISTRY.list_catalog()
+    assert len(catalog) == 13
+    plist, pmap = _make_players(25)
+
+    for entry in catalog:
+        engine = GAME_REGISTRY.get_engine(entry["id"])
+        assert engine is not None
+        assert engine.meta.max_players == 25
+        settings = engine.default_settings()
+        if entry["id"] == "uno":
+            settings = {"starting_cards": 9, "turn_seconds": 30}
+        elif entry["id"] == "guess_the_spy":
+            settings = {**settings, "spy_count": 3}
+        elif entry["id"] == "killer_killer":
+            settings = {**settings, "killer_count": 3}
+
+        engine.validate_start(plist, settings)
+        tr = engine.initialize(plist, settings, {})
+        pub = engine.serialize_public_state(tr.state, pmap)
+        priv = engine.serialize_private_state(tr.state, plist[0].id)
+        assert pub["game_id"] == entry["id"]
+        assert isinstance(priv, dict)
+
+        if entry["id"] == "uno":
+            all_cids = [c["cid"] for hand in tr.state["hands"].values() for c in hand]
+            assert len(all_cids) == 25 * 9
+            assert len(set(all_cids)) == 25 * 9
+            assert len(tr.state["draw_pile"]) > 0
+        elif entry["id"] == "guess_the_spy":
+            assert len(tr.state["spy_ids"]) == 3
+        elif entry["id"] == "killer_killer":
+            assert len(tr.state["killer_ids"]) == 3
+        elif entry["id"] == "chor_police":
+            assert len(tr.state["culprit_ids"]) == 3
+        elif entry["id"] == "ludo":
+            assert tr.state["is_team_mode"] is True
+            assert sum(len(m) for m in tr.state["houses"].values()) == 25

@@ -249,7 +249,7 @@ export const SettingsPage: React.FC = () => {
                     }}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm font-semibold"
                   >
-                    <option value="word_pairs">Guess the Spy / Imposter Word Pairs</option>
+                    <option value="word_pairs">Guess the Spy Word Pairs</option>
                     <option value="truth_or_dare">Truth or Dare Prompts</option>
                     <option value="most_likely_to">Who Is Most Likely To? Questions</option>
                   </select>

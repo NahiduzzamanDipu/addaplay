@@ -97,7 +97,7 @@ class RoomRecord(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     room_code: Mapped[str] = mapped_column(String(6), unique=True, index=True, nullable=False)
     privacy: Mapped[str] = mapped_column(String(16), default="private", nullable=False)
-    max_players: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
+    max_players: Mapped[int] = mapped_column(Integer, default=25, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="lobby", nullable=False)
     host_nickname: Mapped[str] = mapped_column(String(40), nullable=False)
     selected_game: Mapped[str | None] = mapped_column(String(40), nullable=True)

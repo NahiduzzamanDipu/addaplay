@@ -26,13 +26,21 @@ const LobbyInner: React.FC = () => {
   if (!room || !you) return null;
 
   const activeGame = playableGames.find((g) => g.id === room.selected_game);
-  const minPlayers = activeGame?.min_players || 3;
+  const settings = room.game_settings || {};
+  const baseMinPlayers = activeGame?.min_players || 3;
+  const spyCountSetting = Number(settings.spy_count || 1);
+  const killerCountSetting = Number(settings.killer_count || 1);
+  const minPlayers =
+    room.selected_game === 'guess_the_spy'
+      ? Math.max(baseMinPlayers, spyCountSetting * 2 + 1)
+      : room.selected_game === 'killer_killer'
+      ? Math.max(baseMinPlayers, killerCountSetting * 2 + 2)
+      : baseMinPlayers;
   const canStart = players.length >= minPlayers;
   const joinUrl = `${window.location.origin}/join-room?code=${room.code}`;
-  const settings = room.game_settings || {};
 
   const packTypeForGame =
-    room.selected_game === 'guess_the_spy' || room.selected_game === 'imposter_word'
+    room.selected_game === 'guess_the_spy'
       ? 'word_pairs'
       : room.selected_game === 'truth_or_dare' || room.selected_game === 'most_likely_to'
       ? room.selected_game
@@ -129,7 +137,7 @@ const LobbyInner: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-1.5 sm:space-y-2">
+          <div className="space-y-1.5 sm:space-y-2 max-h-[420px] overflow-y-auto pr-1">
             {players.map((p) => (
               <div
                 key={p.id}
@@ -258,7 +266,7 @@ const LobbyInner: React.FC = () => {
           <div className="grid gap-3 grid-cols-2">
             {/* Pack selector (for pack-backed games only) */}
             {packTypeForGame && (
-              <div className="col-span-2 sm:col-span-1">
+              <div className={room.selected_game === 'truth_or_dare' ? 'col-span-2 sm:col-span-1' : 'col-span-2'}>
                 <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                   {pick('Word / Question Pack', 'শব্দ / প্রশ্ন প্যাক')}
                 </label>
@@ -280,20 +288,49 @@ const LobbyInner: React.FC = () => {
 
             {room.selected_game === 'guess_the_spy' && (
               <>
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Number of Spies', 'স্পাই সংখ্যা')}
-                  </label>
-                  <select
-                    disabled={!you.is_host}
-                    value={Number(settings.spy_count || 1)}
-                    onChange={(e) => updateSetting('spy_count', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
-                  >
-                    <option value={1}>1 {pick('Spy', 'জন স্পাই')}</option>
-                    {players.length >= 5 && <option value={2}>2 {pick('Spies', 'জন স্পাই')}</option>}
-                    {players.length >= 7 && <option value={3}>3 {pick('Spies', 'জন স্পাই')}</option>}
-                  </select>
+                <div className="col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                      🕵️ {pick('Number of Spies', 'স্পাই সংখ্যা')}
+                    </label>
+                    <span className="text-[11px] font-bold text-amber-400">
+                      {spyCountSetting} {pick(spyCountSetting === 1 ? 'Spy' : 'Spies', 'জন স্পাই')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([1, 2, 3] as const).map((cnt) => {
+                      const active = spyCountSetting === cnt;
+                      const minRec = cnt * 2 + 1;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          disabled={!you.is_host}
+                          onClick={() => updateSetting('spy_count', cnt)}
+                          className={`rounded-xl border px-2.5 py-2 text-center transition-all ${
+                            active
+                              ? 'border-amber-400 bg-amber-500/15 text-[var(--text-primary)] shadow-sm'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-amber-400/50'
+                          } ${you.is_host ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                        >
+                          <div className="font-display text-sm sm:text-base font-bold">
+                            {cnt} {pick(cnt === 1 ? 'Spy' : 'Spies', 'জন')}
+                          </div>
+                          <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                            {minRec}+ {t('playersLabel')}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {players.length < minPlayers && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-amber-300">
+                      {pick(
+                        `${spyCountSetting} ${spyCountSetting === 1 ? 'spy requires' : 'spies require'} at least ${minPlayers} players (${players.length}/${minPlayers} joined).`,
+                        `${spyCountSetting} জন স্পাই নিয়ে খেলতে কমপক্ষে ${minPlayers} জন খেলোয়াড় লাগবে (${players.length}/${minPlayers} জন আছে)।`
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -344,7 +381,106 @@ const LobbyInner: React.FC = () => {
               </>
             )}
 
-            {room.selected_game === 'imposter_word' && (
+            {room.selected_game === 'ludo' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Tokens to Win', 'জিততে প্রয়োজনীয় গুটি')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.tokens_to_win || 2)}
+                    onChange={(e) => updateSetting('tokens_to_win', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={2}>{pick('2 Tokens (Quick Adda)', '২টি গুটি (দ্রুত খেলা)')}</option>
+                    <option value={4}>{pick('4 Tokens (Classic Full)', '৪টি গুটি (ক্লাসিক)')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Turn Timer', 'টার্ন টাইমার')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.turn_seconds || 25)}
+                    onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[15, 25, 35, 45].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'killer_killer' && (
+              <>
+                <div className="col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                      😉 {pick('Number of Killers', 'কিলার সংখ্যা')}
+                    </label>
+                    <span className="text-[11px] font-bold text-rose-400">
+                      {killerCountSetting} {pick(killerCountSetting === 1 ? 'Killer' : 'Killers', 'জন কিলার')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([1, 2, 3] as const).map((cnt) => {
+                      const active = killerCountSetting === cnt;
+                      const minRec = cnt * 2 + 2;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          disabled={!you.is_host}
+                          onClick={() => updateSetting('killer_count', cnt)}
+                          className={`rounded-xl border px-2.5 py-2 text-center transition-all ${
+                            active
+                              ? 'border-rose-400 bg-rose-500/15 text-[var(--text-primary)] shadow-sm'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-rose-400/50'
+                          } ${you.is_host ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                        >
+                          <div className="font-display text-sm sm:text-base font-bold">
+                            {cnt} {pick(cnt === 1 ? 'Killer' : 'Killers', 'জন')}
+                          </div>
+                          <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                            {minRec}+ {t('playersLabel')}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {players.length < minPlayers && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-rose-300">
+                      {pick(
+                        `${killerCountSetting} ${killerCountSetting === 1 ? 'killer requires' : 'killers require'} at least ${minPlayers} players (${players.length}/${minPlayers} joined).`,
+                        `${killerCountSetting} জন কিলার নিয়ে খেলতে কমপক্ষে ${minPlayers} জন খেলোয়াড় লাগবে (${players.length}/${minPlayers} জন আছে)।`
+                      )}
+                    </p>
+                  )}
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Hunt Timer', 'খেলার সময়')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.round_seconds || 180)}
+                    onChange={(e) => updateSetting('round_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value={120}>2 {pick('min', 'মিনিট')}</option>
+                    <option value={180}>3 {pick('min', 'মিনিট')}</option>
+                    <option value={240}>4 {pick('min', 'মিনিট')}</option>
+                    <option value={300}>5 {pick('min', 'মিনিট')}</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'chor_police' && (
               <>
                 <div>
                   <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
@@ -352,44 +488,148 @@ const LobbyInner: React.FC = () => {
                   </label>
                   <select
                     disabled={!you.is_host}
-                    value={Number(settings.total_rounds || 3)}
+                    value={Number(settings.total_rounds || 5)}
                     onChange={(e) => updateSetting('total_rounds', Number(e.target.value))}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
-                    {[1, 3, 5].map((r) => (
-                      <option key={r} value={r}>
-                        {r} {pick('Rounds', 'রাউন্ড')}
-                      </option>
+                    {[3, 5, 8, 10].map((r) => (
+                      <option key={r} value={r}>{r} {pick('Rounds', 'রাউন্ড')}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Imposters', 'ইম্পোস্টার')}
+                    {pick('Arrest Timer', 'চোর ধরার সময়')}
                   </label>
                   <select
                     disabled={!you.is_host}
-                    value={Number(settings.imposter_count || 1)}
-                    onChange={(e) => updateSetting('imposter_count', Number(e.target.value))}
+                    value={Number(settings.guess_seconds || 45)}
+                    onChange={(e) => updateSetting('guess_seconds', Number(e.target.value))}
                     className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                   >
-                    <option value={1}>1 {pick('Imposter', 'জন')}</option>
-                    {players.length >= 5 && <option value={2}>2 {pick('Imposters', 'জন')}</option>}
+                    {[30, 45, 60].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
                   </select>
                 </div>
               </>
             )}
 
-            {(room.selected_game === 'truth_or_dare' ||
-              room.selected_game === 'most_likely_to' ||
-              room.selected_game === 'never_have_i_ever') && (
+            {room.selected_game === 'draw_and_guess' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Drawing Turns', 'মোট আঁকার পালা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.total_turns || 6)}
+                    onChange={(e) => updateSetting('total_turns', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[4, 6, 8, 12].map((r) => (
+                      <option key={r} value={r}>{r} {pick('Turns', 'বার')}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Draw Timer', 'আঁকার সময়')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.draw_seconds || 60)}
+                    onChange={(e) => updateSetting('draw_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[45, 60, 90].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {room.selected_game === 'snakes_and_ladders' && (
+              <div className="col-span-2">
+                <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                  {pick('Dice Turn Timer', 'ছক্কা চালার সময়')}
+                </label>
+                <select
+                  disabled={!you.is_host}
+                  value={Number(settings.turn_seconds || 20)}
+                  onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                >
+                  {[15, 20, 30].map((s) => (
+                    <option key={s} value={s}>{s}s</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {room.selected_game === 'housie_bingo' && (
+              <div className="col-span-2">
+                <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                  {pick('Number Caller Speed', 'নম্বর ডাকার গতি')}
+                </label>
+                <select
+                  disabled={!you.is_host}
+                  value={Number(settings.auto_call_seconds ?? 6)}
+                  onChange={(e) => updateSetting('auto_call_seconds', Number(e.target.value))}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                >
+                  <option value={0}>{pick('Manual (Host Calls Each Number)', 'ম্যানুয়াল (হোস্ট ডাকবেন)')}</option>
+                  <option value={4}>4s ({pick('Fast', 'দ্রুত')})</option>
+                  <option value={6}>6s ({pick('Normal', 'মাঝারি')})</option>
+                  <option value={8}>8s ({pick('Chill', 'ধীরে')})</option>
+                </select>
+              </div>
+            )}
+
+            {room.selected_game === 'pass_the_bomb' && (
+              <>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Player Lives', 'লাইফ সংখ্যা')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.lives || 2)}
+                    onChange={(e) => updateSetting('lives', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[1, 2, 3].map((l) => (
+                      <option key={l} value={l}>{l} ❤️ {pick('Lives', 'লাইফ')}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Category Pack', 'বিষয়ের ধরন')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.category_mode || 'all')}
+                    onChange={(e) => updateSetting('category_mode', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="all">{pick('All Mixed', 'সব মিক্স')}</option>
+                    <option value="bangladesh">{pick('Bangladesh Special', 'বাংলাদেশ স্পেশাল')}</option>
+                    <option value="fun">{pick('General Fun', 'সাধারণ ও মজার')}</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {(room.selected_game === 'truth_or_dare' || room.selected_game === 'most_likely_to') && (
               <div className={room.selected_game === 'truth_or_dare' ? 'col-span-2 sm:col-span-1' : ''}>
                 <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                   {pick('Bangladeshi Party Mode', 'আড্ডার মুড')}
                 </label>
                 <select
                   disabled={!you.is_host}
-                  value={String(settings.cultural_mode || (room.selected_game === 'never_have_i_ever' ? 'all' : 'family_friendly'))}
+                  value={String(settings.cultural_mode || 'family_friendly')}
                   onChange={(e) => updateSetting('cultural_mode', e.target.value)}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                 >
@@ -403,7 +643,7 @@ const LobbyInner: React.FC = () => {
               </div>
             )}
 
-            {(room.selected_game === 'most_likely_to' || room.selected_game === 'never_have_i_ever') && (
+            {room.selected_game === 'most_likely_to' && (
               <div>
                 <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
                   {pick('Total Rounds', 'মোট রাউন্ড')}
@@ -421,41 +661,6 @@ const LobbyInner: React.FC = () => {
                   ))}
                 </select>
               </div>
-            )}
-
-            {room.selected_game === 'mafia' && (
-              <>
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Mafia Count', 'মাফিয়া সংখ্যা')}
-                  </label>
-                  <select
-                    disabled={!you.is_host}
-                    value={Number(settings.mafia_count || 1)}
-                    onChange={(e) => updateSetting('mafia_count', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
-                  >
-                    <option value={1}>1 {pick('Mafia', 'জন মাফিয়া')}</option>
-                    {players.length >= 7 && <option value={2}>2 {pick('Mafia', 'জন মাফিয়া')}</option>}
-                    {players.length >= 11 && <option value={3}>3 {pick('Mafia', 'জন মাফিয়া')}</option>}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Night Timer', 'রাতের সময়')}
-                  </label>
-                  <select
-                    disabled={!you.is_host}
-                    value={Number(settings.night_seconds || 35)}
-                    onChange={(e) => updateSetting('night_seconds', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
-                  >
-                    {[25, 35, 45, 60].map((s) => (
-                      <option key={s} value={s}>{s}s</option>
-                    ))}
-                  </select>
-                </div>
-              </>
             )}
 
             {room.selected_game === 'uno' && (
@@ -522,41 +727,6 @@ const LobbyInner: React.FC = () => {
                   >
                     {[1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>{n} {pick('Turns', 'বার')}</option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-
-            {room.selected_game === 'word_association' && (
-              <>
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Seconds per Turn', 'প্রতি চালের সময়')}
-                  </label>
-                  <select
-                    disabled={!you.is_host}
-                    value={Number(settings.turn_seconds || 12)}
-                    onChange={(e) => updateSetting('turn_seconds', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
-                  >
-                    {[8, 12, 15, 20].map((s) => (
-                      <option key={s} value={s}>{s}s</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
-                    {pick('Player Lives', 'লাইফ সংখ্যা')}
-                  </label>
-                  <select
-                    disabled={!you.is_host}
-                    value={Number(settings.lives || 2)}
-                    onChange={(e) => updateSetting('lives', Number(e.target.value))}
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
-                  >
-                    {[1, 2, 3].map((l) => (
-                      <option key={l} value={l}>{l} ❤️ {pick('Lives', 'লাইফ')}</option>
                     ))}
                   </select>
                 </div>

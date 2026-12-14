@@ -139,3 +139,49 @@ async def test_two_players_joining_last_seat_simultaneously(app):
             assert statuses == [200, 409]
             failed = res1 if res1.status_code == 409 else res2
             assert failed.json()["detail"]["code"] == "ROOM_FULL"
+
+
+def test_room_supports_25_players_with_unique_avatars_and_rejects_26th(client):
+    # All catalog games advertise max_players == 25
+    catalog = client.get("/api/v1/games").json()["games"]
+    assert len(catalog) == 13
+    assert all(g["max_players"] == 25 for g in catalog)
+
+    # Creating room with >25 players rejected by schema
+    too_big = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "HostBig", "max_players": 26, "privacy": "private"},
+    )
+    assert too_big.status_code == 422
+
+    # Create room with default/25 max players & optional spy_count=3
+    created = client.post(
+        "/api/v1/rooms",
+        json={
+            "nickname": "HostDipu",
+            "max_players": 25,
+            "privacy": "private",
+            "selected_game": "guess_the_spy",
+            "game_settings": {"spy_count": 3},
+        },
+    )
+    assert created.status_code == 201
+    host_data = created.json()
+    code = host_data["room_code"]
+    assert host_data["room"]["max_players"] == 25
+    assert host_data["room"]["game_settings"]["spy_count"] == 3
+
+    avatars = [host_data["avatar_id"]]
+    for idx in range(2, 26):
+        res = client.post(f"/api/v1/rooms/{code}/join", json={"nickname": f"Cousin{idx}"})
+        assert res.status_code == 200
+        avatars.append(res.json()["avatar_id"])
+
+    # All 25 players joined with 25 unique avatars
+    assert len(avatars) == 25
+    assert len(set(avatars)) == 25
+
+    # 26th player gets ROOM_FULL
+    extra = client.post(f"/api/v1/rooms/{code}/join", json={"nickname": "Cousin26"})
+    assert extra.status_code == 409
+    assert extra.json()["detail"]["code"] == "ROOM_FULL"

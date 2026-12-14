@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db.models import MatchHistory, MatchPlayerScore, RoomRecord
 from app.games.base import BaseGameEngine, EngineTransition, GameError, RoomPlayer, TimerSpec
 from app.games.registry import GAME_REGISTRY
-from app.schemas.rooms import ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
+from app.schemas.rooms import MAX_ROOM_PLAYERS, ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
 from app.services import pack_service
 from app.services.state_store import RoomStateStore
 
@@ -210,7 +210,7 @@ class RoomManager:
             return secrets.choice(available)
         if sanitized is not None:
             return sanitized
-        # If room has >16 players, pick among the least-used avatars
+        # If room has >25 players, pick among the least-used avatars
         counts = {av: used_avatars.count(av) for av in VALID_AVATAR_IDS}
         min_count = min(counts.values())
         least_used = [av for av, cnt in counts.items() if cnt == min_count]
@@ -223,6 +223,7 @@ class RoomManager:
         max_players: int,
         privacy: str,
         selected_game: str | None = "guess_the_spy",
+        game_settings: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         async with self._global_lock:
             if len(self._rooms) >= self.settings.max_rooms:
@@ -240,6 +241,10 @@ class RoomManager:
                 game_id = "guess_the_spy"
                 engine = GAME_REGISTRY.get_engine(game_id)
             default_settings = engine.default_settings() if engine else {}
+            if engine and isinstance(game_settings, dict):
+                default_settings = engine.validate_settings(
+                    {**default_settings, **game_settings}, 1
+                )
 
             player_id = str(uuid.uuid4())
             token = secrets.token_urlsafe(32)
@@ -676,15 +681,16 @@ class RoomManager:
                 self._require_host(is_host)
                 if "max_players" in payload:
                     new_max = int(payload["max_players"])
-                    if new_max < len(room.players) or new_max < 2 or new_max > 20:
+                    if new_max < len(room.players) or new_max < 2 or new_max > MAX_ROOM_PLAYERS:
                         raise GameError(
                             "INVALID_PLAYER_LIMIT",
-                            "Player limit must be between current player count and 20.",
-                            "খেলোয়াড় সংখ্যা বর্তমান খেলোয়াড় থেকে ২০-এর মধ্যে হতে হবে।",
+                            f"Player limit must be between current player count and {MAX_ROOM_PLAYERS}.",
+                            f"খেলোয়াড় সংখ্যা বর্তমান খেলোয়াড় থেকে {MAX_ROOM_PLAYERS}-এর মধ্যে হতে হবে।",
                         )
                     room.max_players = new_max
                 if "privacy" in payload and payload["privacy"] in ("private", "public"):
                     room.privacy = payload["privacy"]
+                await self._update_room_record_status(room)
                 await self._broadcast_lobby_locked(room)
 
             elif msg_type == "host_kick_player":

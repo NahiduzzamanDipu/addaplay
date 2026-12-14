@@ -318,7 +318,7 @@ async def load_game_content(
     pack_id = settings.get("pack_id", "random")
     cultural_mode = settings.get("cultural_mode", "all")
 
-    if game_id in ("guess_the_spy", "imposter_word"):
+    if game_id == "guess_the_spy":
         stmt = select(WordPair)
         if pack_id and pack_id != "random":
             # Allow selecting by pack UUID or slug

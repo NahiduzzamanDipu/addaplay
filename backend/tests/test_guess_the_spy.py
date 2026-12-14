@@ -394,3 +394,66 @@ def test_guess_the_spy_midgame_reconnect_preserves_secret_word(client):
             assert sync_after["payload"]["room"]["status"] == "in_game"
             assert sync_after["payload"]["game_private"]["word_en"] == orig_word
             assert sync_after["payload"]["game_private"]["role"] == orig_role
+
+
+def test_host_can_choose_1_2_or_3_spies_in_lobby_and_enforces_start_minimums(client):
+    # Engine-level: validate_settings preserves 1/2/3 even with 1 player in lobby; clamps outside 1..3
+    engine = GuessTheSpyEngine()
+    for chosen in (1, 2, 3):
+        assert engine.validate_settings({"spy_count": chosen}, player_count=1)["spy_count"] == chosen
+    assert engine.validate_settings({"spy_count": 0}, player_count=10)["spy_count"] == 1
+    assert engine.validate_settings({"spy_count": 5}, player_count=25)["spy_count"] == 3
+
+    # Start validation requires 5+ for 2 spies and 7+ for 3 spies
+    p4, _ = _make_players(4)
+    p5, _ = _make_players(5)
+    p6, _ = _make_players(6)
+    p7, _ = _make_players(7)
+    p25, _ = _make_players(25)
+
+    try:
+        engine.validate_start(p4, {"spy_count": 2})
+        raise AssertionError("Expected NOT_ENOUGH_PLAYERS for 2 spies with 4 players")
+    except GameError as exc:
+        assert exc.code == "NOT_ENOUGH_PLAYERS"
+
+    engine.validate_start(p5, {"spy_count": 2})
+    s2 = engine.initialize(p5, {"spy_count": 2}, SAMPLE_CONTENT).state
+    assert len(s2["spy_ids"]) == 2
+
+    try:
+        engine.validate_start(p6, {"spy_count": 3})
+        raise AssertionError("Expected NOT_ENOUGH_PLAYERS for 3 spies with 6 players")
+    except GameError as exc:
+        assert exc.code == "NOT_ENOUGH_PLAYERS"
+
+    engine.validate_start(p7, {"spy_count": 3})
+    s3 = engine.initialize(p7, {"spy_count": 3}, SAMPLE_CONTENT).state
+    assert len(s3["spy_ids"]) == 3
+
+    engine.validate_start(p25, {"spy_count": 3})
+    s25 = engine.initialize(p25, {"spy_count": 3}, SAMPLE_CONTENT).state
+    assert len(s25["spy_ids"]) == 3
+    assert len(s25["alive_ids"]) == 25
+
+    # WebSocket lobby: solo host can switch spy_count 1 -> 2 -> 3 and raise room max_players to 25
+    host = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "SpyHost", "max_players": 10, "privacy": "private"},
+    ).json()
+    code = host["room_code"]
+
+    with client.websocket_connect(f"/ws/rooms/{code}?token={host['session_token']}") as ws:
+        ws.receive_json()  # state_sync
+        for desired in (2, 3, 1, 3):
+            ws.send_json({"type": "host_update_settings", "payload": {"settings": {"spy_count": desired}}})
+            upd = _receive_until(ws, "lobby_updated")
+            assert upd["payload"]["room"]["game_settings"]["spy_count"] == desired
+
+        ws.send_json({"type": "host_update_room", "payload": {"max_players": 25}})
+        upd_room = _receive_until(ws, "lobby_updated")
+        assert upd_room["payload"]["room"]["max_players"] == 25
+
+        ws.send_json({"type": "host_update_room", "payload": {"max_players": 26}})
+        err = _receive_until(ws, "error")
+        assert err["payload"]["code"] == "INVALID_PLAYER_LIMIT"

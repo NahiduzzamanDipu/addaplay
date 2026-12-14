@@ -35,6 +35,7 @@ async def create_room(payload: CreateRoomRequest, request: Request) -> dict:
             max_players=payload.max_players,
             privacy=payload.privacy,
             selected_game=payload.selected_game,
+            game_settings=payload.game_settings,
         )
     except GameError as exc:
         _raise_http(exc)
@@ -49,7 +50,7 @@ async def list_public_rooms(request: Request) -> dict:
 
 @router.get("/{room_code}")
 async def inspect_room(room_code: str, request: Request) -> dict:
-    enforce_ip_rate_limit(request, scope="inspect_room", rate_per_min=30, burst=15)
+    enforce_ip_rate_limit(request, scope="inspect_room", rate_per_min=60, burst=35)
     try:
         return await _manager(request).inspect_room(room_code)
     except GameError as exc:
@@ -58,7 +59,7 @@ async def inspect_room(room_code: str, request: Request) -> dict:
 
 @router.post("/{room_code}/join")
 async def join_room(room_code: str, payload: JoinRoomRequest, request: Request) -> dict:
-    enforce_ip_rate_limit(request, scope="join_room", rate_per_min=30, burst=12)
+    enforce_ip_rate_limit(request, scope="join_room", rate_per_min=60, burst=35)
     try:
         return await _manager(request).join_room(
             raw_code=room_code,
@@ -75,7 +76,7 @@ async def get_room_session(
     request: Request,
     x_player_token: str | None = Header(default=None, alias="X-Player-Token"),
 ) -> dict:
-    enforce_ip_rate_limit(request, scope="room_me", rate_per_min=60, burst=25)
+    enforce_ip_rate_limit(request, scope="room_me", rate_per_min=90, burst=40)
     try:
         return await _manager(request).get_player_session_state(room_code, x_player_token)
     except GameError as exc:
