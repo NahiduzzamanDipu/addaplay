@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: addaplay
+    name: eksatheaddaplay
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
