@@ -1,0 +1,28 @@
+name: Keep AddaPlay Awake
+
+on:
+  schedule:
+    # Runs every 10 minutes (24/7 in the cloud, even when your PC is off)
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive-ping
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Health Check Ping
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping eksatheaddaplay.onrender.com
+        run: |
+          echo "Pinging https://eksatheaddaplay.onrender.com/api/v1/health ..."
+          curl -fsS --retry 2 --retry-delay 5 --max-time 45 \
+            -A "AddaPlay-Uptime-Monitor/1.0" \
+            https://eksatheaddaplay.onrender.com/api/v1/health
+          echo ""
+          echo "Ping succeeded!"
