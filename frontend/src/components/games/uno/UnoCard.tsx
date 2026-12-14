@@ -59,7 +59,8 @@ export const UnoCard: React.FC<UnoCardProps> = ({
   onClick,
 }) => {
   const label = getUnoCardLabel(card.value);
-  const fanTilt = handSize <= 7 ? Math.max(-7, Math.min(7, (index - (handSize - 1) / 2) * 2.1)) : 0;
+  const fanPosition = handSize <= 1 ? 0 : (index / (handSize - 1)) * 2 - 1;
+  const fanLift = Math.round((1 - fanPosition * fanPosition) * 10);
   const accessibleLabel = `${card.color} ${card.value.replaceAll('_', ' ')}`;
 
   return (
@@ -67,23 +68,26 @@ export const UnoCard: React.FC<UnoCardProps> = ({
       type="button"
       layoutId={layoutId || `uno-card-${card.cid}`}
       layout={!reducedMotion}
-      initial={reducedMotion ? false : { opacity: 0, y: 44, rotate: fanTilt + 8, scale: 0.88 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 28, scale: 0.94 }}
       animate={{
         opacity: 1,
-        y: selected ? -30 : 0,
-        rotate: selected ? 0 : fanTilt,
-        scale: selected ? 1.08 : 1,
+        y: selected ? -20 : 0,
+        rotate: 0,
+        scale: selected ? 1.05 : 1,
+        zIndex: selected ? 2 : 0,
       }}
-      exit={{ opacity: 0, y: -54, rotate: fanTilt + 20, scale: 0.8 }}
-      whileTap={canInteract && !reducedMotion ? { scale: 1.08, y: -24, rotate: 0 } : undefined}
+      exit={{ opacity: 0, y: -38, scale: 0.94 }}
+      whileTap={canInteract && !reducedMotion ? { scale: 1.05, y: -20, rotate: 0, zIndex: 2 } : undefined}
       transition={reducedMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 390, damping: 28, layout: { duration: 0.2 } }}
       onClick={onClick}
       disabled={!canInteract}
       aria-label={`${accessibleLabel}${playable ? ', playable' : ''}`}
       aria-pressed={selected}
       className={`uno-card ${playable ? 'is-playable' : ''} ${selected ? 'is-selected' : ''} ${newlyDrawn ? 'is-new' : ''} ${invalidPulse ? 'is-invalid' : ''}`}
+      style={{ '--uno-card-lift': `${fanLift}px` } as React.CSSProperties}
       data-color={card.color}
       data-value={card.value}
+      data-card-id={card.cid}
       tabIndex={canInteract ? 0 : -1}
     >
       <span className="uno-card-corner uno-card-corner-top" aria-hidden="true">{label}</span>
