@@ -149,7 +149,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     heroTitle: 'তোমার আড্ডা। তোমার মানুষ। অফুরন্ত খেলা।',
     heroSubtitle:
       'কাজিন আর বন্ধুদের একসাথে জড়ো করো, আর প্রতিটা আড্ডাকে বানিয়ে ফেলো দারুণ স্মরণীয় গেম নাইট।',
-    createRoom: 'নতুন রুম তৈরি করুন',
+    createRoom: 'রুম তৈরি করুন',
     joinRoom: 'রুমে যোগ দিন',
     rejoinActive: 'আগের রুমে ফিরুন',
     featuredTitle: 'সবচেয়ে জনপ্রিয় খেলা',

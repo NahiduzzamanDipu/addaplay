@@ -197,7 +197,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 and candidate.is_file()
             ):
                 return FileResponse(str(candidate))
-            return FileResponse(str(index_file))
+            return FileResponse(str(index_file), headers={"Cache-Control": "no-cache"})
 
     return app
 

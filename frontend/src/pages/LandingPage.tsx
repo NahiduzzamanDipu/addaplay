@@ -76,13 +76,13 @@ export const LandingPage: React.FC = () => {
               </p>
 
               <div className="mt-4 sm:mt-8 grid grid-cols-2 sm:flex sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-2.5 sm:gap-3.5">
-                <PartyButton size="lg" variant="primary" className="px-3 sm:px-7" onClick={() => navigate('/create-room')}>
-                  <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current shrink-0" />
-                  <span className="truncate">{t('createRoom')}</span>
+                <PartyButton size="lg" variant="primary" className="px-2.5 sm:px-7 text-xs sm:text-base whitespace-nowrap" onClick={() => navigate('/create-room')}>
+                  <Play className="w-3.5 h-3.5 sm:w-5 sm:h-5 fill-current shrink-0" />
+                  <span>{t('createRoom')}</span>
                 </PartyButton>
-                <PartyButton size="lg" variant="coral" className="px-3 sm:px-7" onClick={() => navigate('/join-room')}>
-                  <QrCode className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                  <span className="truncate">{t('joinRoom')}</span>
+                <PartyButton size="lg" variant="coral" className="px-2.5 sm:px-7 text-xs sm:text-base whitespace-nowrap" onClick={() => navigate('/join-room')}>
+                  <QrCode className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" />
+                  <span>{t('joinRoom')}</span>
                 </PartyButton>
               </div>
 
@@ -248,15 +248,16 @@ export const LandingPage: React.FC = () => {
                       <PartyButton
                         size="sm"
                         variant="primary"
-                        className="px-1.5 sm:px-3 text-[11px] sm:text-sm"
+                        className="px-1.5 sm:px-3 text-[11px] sm:text-sm whitespace-nowrap"
                         onClick={() => navigate(`/create-room?game=${game.id}`)}
                       >
-                        {t('playNow')}
+                        <span className="sm:hidden">{pick('Play', 'খেলুন')}</span>
+                        <span className="hidden sm:inline">{t('playNow')}</span>
                       </PartyButton>
                       <PartyButton
                         size="sm"
                         variant="secondary"
-                        className="px-1.5 sm:px-3 text-[11px] sm:text-sm"
+                        className="px-1.5 sm:px-3 text-[11px] sm:text-sm whitespace-nowrap"
                         onClick={() => navigate(`/games/${game.slug}`)}
                       >
                         {pick('Rules', 'নিয়ম')}
@@ -306,15 +307,16 @@ export const LandingPage: React.FC = () => {
                     <PartyButton
                       size="sm"
                       variant="primary"
-                      className="px-1.5 text-[11px]"
+                      className="px-1.5 text-[11px] whitespace-nowrap"
                       onClick={() => navigate(`/create-room?game=${game.id}`)}
                     >
-                      {t('playNow')}
+                      <span className="sm:hidden">{pick('Play', 'খেলুন')}</span>
+                      <span className="hidden sm:inline">{t('playNow')}</span>
                     </PartyButton>
                     <PartyButton
                       size="sm"
                       variant="secondary"
-                      className="px-1.5 text-[11px]"
+                      className="px-1.5 text-[11px] whitespace-nowrap"
                       onClick={() => navigate(`/games/${game.slug}`)}
                     >
                       {pick('Rules', 'নিয়ম')}

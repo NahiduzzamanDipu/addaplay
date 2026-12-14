@@ -188,16 +188,17 @@ export const GamesLibraryPage: React.FC = () => {
                       <PartyButton
                         size="sm"
                         variant="primary"
-                        className="flex-1 px-1.5 sm:px-3 text-[11px] sm:text-sm"
+                        className="flex-1 px-1.5 sm:px-3 text-[11px] sm:text-sm whitespace-nowrap"
                         onClick={() => navigate(`/create-room?game=${game.id}`)}
                       >
-                        {t('playNow')}
+                        <span className="sm:hidden">{pick('Play', 'খেলুন')}</span>
+                        <span className="hidden sm:inline">{t('playNow')}</span>
                       </PartyButton>
                     ) : null}
                     <PartyButton
                       size="sm"
                       variant="secondary"
-                      className="flex-1 px-1.5 sm:px-3 text-[11px] sm:text-sm"
+                      className="flex-1 px-1.5 sm:px-3 text-[11px] sm:text-sm whitespace-nowrap"
                       onClick={() => navigate(`/games/${game.slug}`)}
                     >
                       {pick('Rules', 'নিয়ম')}
