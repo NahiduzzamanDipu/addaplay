@@ -123,8 +123,9 @@ class UnoEngine(BaseGameEngine):
             hand = state["hands"].get(actor_id, [])
             if len(hand) > 2:
                 raise GameError("TOO_MANY_CARDS", "You can shout ADDA! when down to 1–2 cards.", "১–২টি কার্ড থাকলে 'আড্ডা!' বলা যাবে।")
-            if actor_id not in state["shouted_adda_ids"]:
-                state["shouted_adda_ids"].append(actor_id)
+            if actor_id in state["shouted_adda_ids"]:
+                raise GameError("ALREADY_SHOUTED", "You already called ADDA!", "আপনি ইতিমধ্যে 'আড্ডা!' বলেছেন।")
+            state["shouted_adda_ids"].append(actor_id)
             nick = players[actor_id].nickname if actor_id in players else "Player"
             return EngineTransition(
                 state=state,
@@ -140,7 +141,7 @@ class UnoEngine(BaseGameEngine):
         if action == "catch_no_adda":
             target_id = str(data.get("target_id", ""))
             hand = state["hands"].get(target_id, [])
-            if len(hand) == 1 and target_id not in state["shouted_adda_ids"]:
+            if target_id != actor_id and len(hand) == 1 and target_id not in state["shouted_adda_ids"]:
                 self._draw_cards(state, target_id, 2)
                 nick = players[target_id].nickname if target_id in players else "Player"
                 state["last_action_en"] = f"Caught! {nick} forgot to shout ADDA! (+2 cards)"

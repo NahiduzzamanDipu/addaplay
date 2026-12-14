@@ -292,6 +292,36 @@ def test_uno_card_play_draw_and_adda_shout():
     assert state["winner_id"] == cur
 
 
+def test_uno_rejects_duplicate_adda_and_self_catch():
+    engine = UnoEngine()
+    plist, pmap = _make_players(2)
+    state = engine.initialize(plist, {"starting_cards": 5}, {}).state
+    actor = state["turn_order"][state["turn_index"]]
+    other = next(pid for pid in state["turn_order"] if pid != actor)
+    state["hands"][actor] = [{"cid": "last", "color": "red", "value": "4"}]
+
+    engine.handle_action(state, actor, "shout_adda", {}, actor == "p1", pmap)
+    try:
+        engine.handle_action(state, actor, "shout_adda", {}, actor == "p1", pmap)
+        raise AssertionError("Expected ALREADY_SHOUTED")
+    except GameError as exc:
+        assert exc.code == "ALREADY_SHOUTED"
+
+    state["shouted_adda_ids"].remove(actor)
+    try:
+        engine.handle_action(state, actor, "catch_no_adda", {"target_id": actor}, actor == "p1", pmap)
+        raise AssertionError("Expected NOT_CATCHABLE")
+    except GameError as exc:
+        assert exc.code == "NOT_CATCHABLE"
+
+    state["hands"][other] = [{"cid": "other-last", "color": "blue", "value": "8"}]
+    transition = engine.handle_action(
+        state, actor, "catch_no_adda", {"target_id": other}, actor == "p1", pmap
+    )
+    assert len(state["hands"][other]) == 3
+    assert transition.events[0].kind == "penalty"
+
+
 def test_charades_actor_only_secret_and_gk_quiz_flow():
     # Charades
     engine = CharadesEngine()

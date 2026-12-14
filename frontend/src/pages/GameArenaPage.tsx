@@ -1,19 +1,24 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { RoomLayout } from '../components/room/RoomLayout';
-import { GuessTheSpyArena } from '../components/games/guess-the-spy/GuessTheSpyArena';
-import { LudoArena } from '../components/games/ludo/LudoArena';
-import { KillerKillerArena } from '../components/games/killer-killer/KillerKillerArena';
-import { ChorPoliceArena } from '../components/games/chor-police/ChorPoliceArena';
-import { DrawAndGuessArena } from '../components/games/draw-and-guess/DrawAndGuessArena';
-import { SnakesAndLaddersArena } from '../components/games/snakes-and-ladders/SnakesAndLaddersArena';
-import { HousieBingoArena } from '../components/games/housie-bingo/HousieBingoArena';
-import { PassTheBombArena } from '../components/games/pass-the-bomb/PassTheBombArena';
-import { UnoArena } from '../components/games/uno/UnoArena';
-import { CharadesArena } from '../components/games/charades/CharadesArena';
-import { GkQuizArena } from '../components/games/gk-quiz/GkQuizArena';
-import { TruthOrDareArena } from '../components/games/truth-or-dare/TruthOrDareArena';
-import { MostLikelyToArena } from '../components/games/most-likely-to/MostLikelyToArena';
 import { useRoomStore } from '../store/useRoomStore';
+
+type ArenaComponent = React.ComponentType<any>;
+
+const ARENAS: Record<string, React.LazyExoticComponent<ArenaComponent>> = {
+  guess_the_spy: lazy(() => import('../components/games/guess-the-spy/GuessTheSpyArena').then((module) => ({ default: module.GuessTheSpyArena }))),
+  ludo: lazy(() => import('../components/games/ludo/LudoArena').then((module) => ({ default: module.LudoArena }))),
+  killer_killer: lazy(() => import('../components/games/killer-killer/KillerKillerArena').then((module) => ({ default: module.KillerKillerArena }))),
+  chor_police: lazy(() => import('../components/games/chor-police/ChorPoliceArena').then((module) => ({ default: module.ChorPoliceArena }))),
+  draw_and_guess: lazy(() => import('../components/games/draw-and-guess/DrawAndGuessArena').then((module) => ({ default: module.DrawAndGuessArena }))),
+  snakes_and_ladders: lazy(() => import('../components/games/snakes-and-ladders/SnakesAndLaddersArena').then((module) => ({ default: module.SnakesAndLaddersArena }))),
+  housie_bingo: lazy(() => import('../components/games/housie-bingo/HousieBingoArena').then((module) => ({ default: module.HousieBingoArena }))),
+  pass_the_bomb: lazy(() => import('../components/games/pass-the-bomb/PassTheBombArena').then((module) => ({ default: module.PassTheBombArena }))),
+  uno: lazy(() => import('../components/games/uno/UnoArena').then((module) => ({ default: module.UnoArena }))),
+  charades: lazy(() => import('../components/games/charades/CharadesArena').then((module) => ({ default: module.CharadesArena }))),
+  gk_quiz: lazy(() => import('../components/games/gk-quiz/GkQuizArena').then((module) => ({ default: module.GkQuizArena }))),
+  truth_or_dare: lazy(() => import('../components/games/truth-or-dare/TruthOrDareArena').then((module) => ({ default: module.TruthOrDareArena }))),
+  most_likely_to: lazy(() => import('../components/games/most-likely-to/MostLikelyToArena').then((module) => ({ default: module.MostLikelyToArena }))),
+};
 
 const GameArenaInner: React.FC = () => {
   const { room, players, you, gamePublic, gamePrivate, timer, sendGameAction, sendReaction } =
@@ -27,6 +32,9 @@ const GameArenaInner: React.FC = () => {
     );
   }
 
+  const Arena = ARENAS[room.selected_game];
+  if (!Arena) return null;
+
   const shared = {
     publicState: gamePublic,
     privateState: gamePrivate,
@@ -36,36 +44,11 @@ const GameArenaInner: React.FC = () => {
     sendAction: sendGameAction,
   };
 
-  switch (room.selected_game) {
-    case 'guess_the_spy':
-      return <GuessTheSpyArena {...shared} />;
-    case 'ludo':
-      return <LudoArena {...shared} />;
-    case 'killer_killer':
-      return <KillerKillerArena {...shared} />;
-    case 'chor_police':
-      return <ChorPoliceArena {...shared} />;
-    case 'draw_and_guess':
-      return <DrawAndGuessArena {...shared} />;
-    case 'snakes_and_ladders':
-      return <SnakesAndLaddersArena {...shared} />;
-    case 'housie_bingo':
-      return <HousieBingoArena {...shared} />;
-    case 'pass_the_bomb':
-      return <PassTheBombArena {...shared} />;
-    case 'uno':
-      return <UnoArena {...shared} />;
-    case 'charades':
-      return <CharadesArena {...shared} />;
-    case 'gk_quiz':
-      return <GkQuizArena {...shared} />;
-    case 'truth_or_dare':
-      return <TruthOrDareArena {...shared} />;
-    case 'most_likely_to':
-      return <MostLikelyToArena {...shared} sendReaction={sendReaction} />;
-    default:
-      return null;
-  }
+  return (
+    <Suspense fallback={<div className="py-16 text-center text-sm font-semibold text-[var(--text-secondary)]">Loading game…</div>}>
+      <Arena {...shared} sendReaction={sendReaction} />
+    </Suspense>
+  );
 };
 
 export const GameArenaPage: React.FC = () => (
