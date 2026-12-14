@@ -52,8 +52,8 @@ describe('AddaPlay Frontend Core', () => {
         }}
         players={[
           { id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p2', nickname: 'Tania', avatar_id: 'lotus', is_host: false, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p3', nickname: 'Nabil', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p2', nickname: 'Nahid', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p3', nickname: 'Anisha', avatar_id: 'lotus', is_host: false, ready: true, connection_status: 'connected', score: 0 },
         ]}
         you={{ id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 }}
         timer={null}
@@ -124,7 +124,7 @@ describe('AddaPlay Frontend Core', () => {
         privateState={{ my_house: 'red', is_my_turn: true, can_roll: true, can_move: false }}
         players={[
           { id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p2', nickname: 'Tania', avatar_id: 'lotus', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p2', nickname: 'Nahid', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected', score: 0 },
         ]}
         you={{ id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 }}
         timer={null}
@@ -159,9 +159,9 @@ describe('AddaPlay Frontend Core', () => {
         }}
         players={[
           { id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p2', nickname: 'Tania', avatar_id: 'lotus', is_host: false, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p3', nickname: 'Nabil', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected', score: 0 },
-          { id: 'p4', nickname: 'Zara', avatar_id: 'mango', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p2', nickname: 'Nahid', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p3', nickname: 'Anisha', avatar_id: 'lotus', is_host: false, ready: true, connection_status: 'connected', score: 0 },
+          { id: 'p4', nickname: 'Farah', avatar_id: 'mango', is_host: false, ready: true, connection_status: 'connected', score: 0 },
         ]}
         you={{ id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected', score: 0 }}
         timer={null}

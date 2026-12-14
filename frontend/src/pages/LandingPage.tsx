@@ -134,17 +134,17 @@ export const LandingPage: React.FC = () => {
                     </div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-bold text-emerald-300">
                       <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-emerald-400 animate-pulse" />
-                      5 / 10
+                      5 / 25
                     </span>
                   </div>
 
                   <div className="mt-3 sm:mt-4 flex items-center justify-between gap-1.5 sm:gap-2">
                     {[
                       { nick: 'Dipu', av: 'tiger', host: true },
-                      { nick: 'Tania', av: 'lotus', host: false },
-                      { nick: 'Nabil', av: 'cricket', host: false },
-                      { nick: 'Zara', av: 'mango', host: false },
-                      { nick: 'Rafi', av: 'detective', host: false },
+                      { nick: 'Nahid', av: 'cricket', host: false },
+                      { nick: 'Anisha', av: 'lotus', host: false },
+                      { nick: 'Farah', av: 'mango', host: false },
+                      { nick: 'Ruhit', av: 'detective', host: false },
                     ].map((p) => (
                       <div key={p.nick} className="flex flex-col items-center gap-0.5 sm:gap-1">
                         <PlayerAvatar avatarId={p.av} size="sm" highlight={p.host} />
