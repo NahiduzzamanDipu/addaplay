@@ -55,6 +55,7 @@ type TokenRenderItem = {
   row: number;
   col: number;
   radius: number;
+  hitRadius: number;
   playable: boolean;
   owner: string;
   previousProgress: number;
@@ -92,7 +93,7 @@ function makeTokenItems({
   movableIndices: number[];
   playerMap: Record<string, RoomPlayer>;
 }): TokenRenderItem[] {
-  const buckets = new Map<string, Array<Omit<TokenRenderItem, 'row' | 'col' | 'radius'>>>();
+  const buckets = new Map<string, Array<Omit<TokenRenderItem, 'row' | 'col' | 'radius' | 'hitRadius'>>>();
   for (const color of activeHouses) {
     const tokenProgresses = tokens[color] || [-1, -1, -1, -1];
     tokenProgresses.forEach((progress, index) => {
@@ -122,6 +123,7 @@ function makeTokenItems({
         row: baseRow + offset.y,
         col: baseCol + offset.x,
         radius: item.progress === FINISH_PROGRESS ? Math.min(offset.radius, 0.16) : offset.radius,
+        hitRadius: bucket.length === 1 ? 0.46 : Math.max(0.12, offset.radius * 0.92),
       });
     });
   }
@@ -139,6 +141,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const [rollPending, setRollPending] = useState(false);
   const [movePending, setMovePending] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [selectedToken, setSelectedToken] = useState<string | null>(null);
   const [displayTokens, setDisplayTokens] = useState<TokenMap>(() => cloneTokenMap((publicState.tokens as TokenMap) || {}));
   const displayTokensRef = useRef(displayTokens);
   const authoritativeTokensRef = useRef(cloneTokenMap((publicState.tokens as TokenMap) || {}));
@@ -167,6 +170,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const canRoll = Boolean(privateState.can_roll) && isMyTurn && step === 'ROLL';
   const canMove = Boolean(privateState.can_move) && isMyTurn && step === 'MOVE';
   const isTeamMode = Boolean(publicState.is_team_mode);
+  const isReconnecting = you.connection_status !== 'connected';
   const reducedMotion = systemReducedMotion || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
   const animationStepMs = settings.animation_speed === 'fast' ? 85 : settings.animation_speed === 'relaxed' ? 190 : 125;
   const tokenSignature = activeHouses.map((color) => `${color}:${(tokens[color] || []).join(',')}`).join('|');
@@ -251,6 +255,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   useEffect(() => {
     movePendingRef.current = false;
     setMovePending(false);
+    setSelectedToken(null);
   }, [tokenSignature, currentPlayerId, step]);
 
   const houseCounts = useMemo(() => Object.fromEntries(HOUSE_ORDER.map((color) => {
@@ -276,7 +281,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   });
 
   const requestRoll = () => {
-    if (!canRoll || rollPendingRef.current || movePendingRef.current) return;
+    if (!canRoll || isReconnecting || rollPendingRef.current || movePendingRef.current) return;
     rollPendingRef.current = true;
     setRollPending(true);
     if (soundEnabled) soundEngine.spinClick();
@@ -288,25 +293,37 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
     }, 8000));
   };
 
-  const requestMove = (tokenIndex: number) => {
-    if (!canMove || movePendingRef.current || !movableIndices.includes(tokenIndex)) return;
+  const requestMove = (tokenColor: HouseColor, tokenIndex: number) => {
+    if (tokenColor !== currentHouse || !canMove || isReconnecting || moving || movePendingRef.current || !movableIndices.includes(tokenIndex)) return;
     movePendingRef.current = true;
     setMovePending(true);
+    setSelectedToken(`${tokenColor}-${tokenIndex}`);
     if (soundEnabled) soundEngine.pop();
     if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(16);
     sendAction('move_token', { token_index: tokenIndex });
     pendingTimersRef.current.push(window.setTimeout(() => {
       movePendingRef.current = false;
       setMovePending(false);
+      setSelectedToken(null);
     }, 8000));
   };
 
   const diceValue = lastDice >= 1 && lastDice <= 6 ? lastDice : 0;
   const noValidMove = /no legal move|কোনো গুটি চালানো যাচ্ছে না/i.test(`${lastEn} ${lastBn}`);
-  const extraTurn = /bonus roll|আবার চাল/i.test(`${lastEn} ${lastBn}`) && isMyTurn;
+  const extraTurn = isMyTurn && (/bonus roll|আবার চাল/i.test(`${lastEn} ${lastBn}`) || (noValidMove && canRoll));
+  const diceInteractive = canRoll && !isReconnecting && !rollPending && !movePending && !moving && phase === 'PLAYING';
+  const gameplayState = phase === 'FINISHED' ? 'GAME_OVER'
+    : isReconnecting ? 'RECONNECTING'
+      : moving || movePending ? 'MOVING_TOKEN'
+        : rollPending ? 'ROLLING_DICE'
+          : canMove ? 'TOKEN_SELECTION'
+            : noValidMove && isMyTurn ? (canRoll ? 'EXTRA_TURN' : 'NO_VALID_MOVE')
+              : extraTurn ? 'EXTRA_TURN'
+                : diceInteractive ? 'WAITING_FOR_ROLL'
+                  : 'TURN_TRANSITION';
 
   return (
-    <main className="ludo-arena" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
+    <main className="ludo-arena" data-reduced-motion={reducedMotion ? 'true' : 'false'} data-interaction-state={gameplayState}>
       <header className="ludo-header">
         <div className="ludo-brand-lockup">
           <span className="ludo-brand-mark"><Dices aria-hidden="true" /></span>
@@ -411,25 +428,29 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
                 const path = tokenMovePath(token.color, token.previousProgress, token.progress, token.index).map(([row, col]) => ({ x: col + .5, y: row + .5 }));
                 const xFrames = path.map((point) => point.x + token.col - (tokenBoardPoint(token.color, token.progress, token.index)[1]));
                 const yFrames = path.map((point) => point.y + token.row - (tokenBoardPoint(token.color, token.progress, token.index)[0]));
-                const interactive = token.playable && !movePending && !reducedMotion;
+                const tokenId = `${token.color}-${token.index}`;
+                const interactive = token.playable && !isReconnecting && !movePending && !moving;
+                const selected = selectedToken === tokenId;
                 const targetSize = token.playable ? .48 : token.radius;
                 return (
                   <g
                     key={`token-${tokenKey}`}
-                    className={`ludo-token-group ${token.playable ? 'is-playable' : ''} ${movePending && token.playable ? 'is-pending' : ''}`}
+                    className={`ludo-token-group ${token.playable ? 'is-eligible' : ''} ${interactive ? 'is-playable' : 'is-disabled'} ${selected ? 'is-selected' : ''}`}
                     role="button"
                     aria-label={pick(`${style.en} house, ${token.owner}, token ${token.index + 1}${token.playable ? ', selectable' : ''}`, `${style.bn} ঘর, ${token.owner}, গুটি ${token.index + 1}${token.playable ? ', বেছে নেওয়া যাবে' : ''}`)}
-                    aria-pressed={token.playable}
-                    tabIndex={token.playable && !movePending ? 0 : -1}
-                    onClick={() => requestMove(token.index)}
+                    aria-pressed={selected}
+                    aria-disabled={!interactive}
+                    tabIndex={interactive ? 0 : -1}
+                    onClick={() => requestMove(token.color, token.index)}
                     onKeyDown={(event) => {
                       if (interactive && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
-                        requestMove(token.index);
+                        requestMove(token.color, token.index);
                       }
                     }}
                   >
-                    {token.playable && <circle className="ludo-token-select-ring" cx={cx} cy={cy} r={targetSize} />}
+                    <circle className="ludo-token-hit-area" cx={cx} cy={cy} r={interactive ? token.hitRadius : 0} />
+                    {(interactive || selected) && <circle className="ludo-token-select-ring" cx={cx} cy={cy} r={targetSize} />}
                     <motion.circle
                       className="ludo-token-shadow"
                       cx={cx} cy={cy} r={token.radius + .03}
@@ -476,47 +497,38 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
               </div>
             </div>
 
-            <motion.div
+            <motion.button
+              type="button"
               key={`dice-${diceValue}-${step}`}
-              className={`ludo-dice ${rollPending ? 'is-rolling' : ''}`}
+              className={`ludo-dice ${diceInteractive ? 'is-active' : ''} ${rollPending ? 'is-rolling' : ''}`}
+              onClick={requestRoll}
+              disabled={!diceInteractive}
               initial={reducedMotion ? false : { scale: .78, rotate: -14, y: 8 }}
               animate={rollPending && !reducedMotion ? { rotate: [0, 18, -18, 22, -12, 0], y: [0, -7, 0, -5, 0], scale: [1, 1.05, 1] } : { scale: 1, rotate: 0, y: 0 }}
               transition={rollPending && !reducedMotion ? { duration: .7, repeat: Infinity, ease: 'easeInOut' } : { type: 'spring', stiffness: 350, damping: 22 }}
-              aria-label={diceValue ? pick(`Dice result ${diceValue}`, `ছক্কার ফল ${diceValue}`) : pick('Dice ready', 'ছক্কা প্রস্তুত')}
-              role="img"
+              aria-label={diceInteractive
+                ? pick('Your turn. Tap the dice to roll.', 'আপনার চাল। ছক্কায় ট্যাপ করে চাল দিন।')
+                : rollPending
+                  ? pick('Dice rolling. Please wait.', 'ছক্কা গড়াচ্ছে। একটু অপেক্ষা করুন।')
+                  : diceValue
+                    ? pick(`Dice result ${diceValue}`, `ছক্কার ফল ${diceValue}`)
+                    : pick('Dice waiting for the active player.', 'সক্রিয় খেলোয়াড়ের চালের অপেক্ষায় ছক্কা।')}
+              aria-describedby="ludo-turn-hint"
             >
               {diceValue ? DICE_PIPS[diceValue].map(([left, top], index) => <i key={index} style={{ left: `${left}%`, top: `${top}%` }} />) : <Dices aria-hidden="true" />}
-            </motion.div>
+            </motion.button>
 
-            <p className="ludo-turn-hint" aria-live="polite">
+            <p id="ludo-turn-hint" className="ludo-turn-hint" aria-live="polite">
               {rollPending ? pick('Rolling… waiting for the server dice', 'ছক্কা গড়াচ্ছে… সার্ভারের ফলের অপেক্ষা')
                 : movePending ? pick('Move sent. Updating the table…', 'চাল পাঠানো হয়েছে… বোর্ড আপডেট হচ্ছে')
                   : canMove ? pick(`You rolled ${diceValue}. Choose one of ${movableIndices.length} glowing tokens.`, `${diceValue} উঠেছে। উজ্জ্বল ${movableIndices.length}টি গুটির একটি বেছে নিন।`)
-                    : noValidMove && isMyTurn ? pick('No valid move. Your turn will pass automatically.', 'চাল দেওয়ার সুযোগ নেই। পালা নিজে থেকেই বদলাবে।')
-                      : extraTurn ? pick('Bonus roll unlocked. Roll again!', 'বোনাস চাল পেয়েছেন। আবার ছক্কা দিন!')
-                        : isMyTurn ? pick('Your turn — roll the dice!', 'আপনার চাল — ছক্কা দিন!')
+                    : noValidMove && isMyTurn ? (canRoll
+                      ? pick('No token can move. Your six earned another roll — tap the dice.', 'কোনো গুটি চালানো যাচ্ছে না। ছক্কায় আবার চাল পেয়েছেন — ট্যাপ করুন।')
+                      : pick('No valid move. Your turn will pass automatically.', 'চাল দেওয়ার সুযোগ নেই। পালা নিজে থেকেই বদলাবে।'))
+                      : extraTurn ? pick('Bonus roll unlocked. Tap the dice to roll again!', 'বোনাস চাল পেয়েছেন। আবার ছক্কায় ট্যাপ করুন!')
+                        : isMyTurn ? pick('Your turn — tap the dice to roll!', 'আপনার চাল — ছক্কায় ট্যাপ করে চাল দিন!')
                           : pick(`Waiting for ${currentPlayer?.nickname || 'the next player'}…`, `${currentPlayer?.nickname || 'পরের খেলোয়াড়'}-এর অপেক্ষা…`)}
             </p>
-
-            {canRoll && (
-              <button type="button" className="ludo-roll-button" onClick={requestRoll} disabled={rollPending || moving || phase !== 'PLAYING'}>
-                <Dices aria-hidden="true" />{rollPending ? pick('Rolling…', 'ছক্কা গড়াচ্ছে…') : pick('Roll Dice', 'ছক্কা চালুন!')}
-              </button>
-            )}
-
-            {canMove && (
-              <div className="ludo-token-picker" role="group" aria-label={pick('Choose a token', 'গুটি বেছে নিন')}>
-                {movableIndices.map((index) => {
-                  const progress = tokens[currentHouse]?.[index] ?? -1;
-                  return (
-                    <button key={index} type="button" onClick={() => requestMove(index)} disabled={movePending || moving}>
-                      <span className="ludo-picker-token" style={{ background: HOUSE_STYLE[currentHouse].fill }}>{index + 1}</span>
-                      <span>{pick(`Token ${index + 1}`, `গুটি ${index + 1}`)}<small>{progress < 0 ? pick('Launch', 'বের করুন') : `${progress}/${FINISH_PROGRESS}`}</small></span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {moving && <div className="ludo-moving-note" role="status"><span />{pick('Token moving cell by cell', 'গুটি ঘর ধরে এগোচ্ছে')}</div>}
           </section>

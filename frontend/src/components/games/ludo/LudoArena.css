@@ -72,8 +72,14 @@
 .ludo-yard-inner { fill: #fffdf7; stroke: #ffffffb8; stroke-width: .12; }
 .ludo-board-svg g[role="button"] { cursor: default; outline: none; }
 .ludo-board-svg g.is-playable { cursor: pointer; }
+.ludo-board-svg g.is-disabled { pointer-events: none; }
+.ludo-token-hit-area { fill: transparent; pointer-events: none; }
+.ludo-token-group.is-playable .ludo-token-hit-area { pointer-events: all; cursor: pointer; }
 .ludo-token-select-ring { fill: none; stroke: #df714c; stroke-width: .075; stroke-dasharray: .12 .1; transform-box: fill-box; transform-origin: center; animation: ludo-ring 1.5s ease-in-out infinite; }
 .ludo-token-group:focus-visible .ludo-token-select-ring { stroke: #1d2925; stroke-width: .11; stroke-dasharray: none; }
+.ludo-token-group.is-selected .ludo-token-select-ring { stroke: #1d2925; stroke-width: .11; stroke-dasharray: none; opacity: 1; animation: ludo-selected .24s ease-out both; }
+.ludo-token-group.is-playable:not(.is-selected) .ludo-token-piece { animation: ludo-token-bob 1.7s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.ludo-token-group.is-selected .ludo-token-piece { transform: translateY(-.1px) scale(1.08); transform-box: fill-box; transform-origin: center; transition: transform .18s ease; }
 .ludo-token-shadow { fill: #18231e22; }
 .ludo-token-piece { pointer-events: none; }
 .ludo-token-gloss { fill: #fff; fill-opacity: .72; pointer-events: none; }
@@ -90,23 +96,16 @@
 .ludo-current-player .ludo-overline { display: block; color: #89928c; font-size: 9px; font-weight: 800; letter-spacing: .14em; }
 .ludo-current-player strong { display: block; overflow: hidden; margin-top: 2px; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .ludo-current-player small { display: block; overflow: hidden; margin-top: 2px; color: var(--ludo-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.ludo-dice { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin: 18px auto 9px; border: 1px solid #e9e3d6; border-radius: 18px; color: #df7654; background: linear-gradient(145deg, #fff, #f3f0e9); box-shadow: 0 10px 18px #40372a1c, inset 0 2px #fff; }
+.ludo-dice { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin: 18px auto 9px; padding: 0; border: 1px solid #e9e3d6; border-radius: 18px; color: #df7654; background: linear-gradient(145deg, #fff, #f3f0e9); box-shadow: 0 10px 18px #40372a1c, inset 0 2px #fff; font: inherit; cursor: default; touch-action: manipulation; transition: box-shadow .18s ease, opacity .18s ease, transform .18s ease; }
+.ludo-dice.is-active { border-color: #df8b69; cursor: pointer; animation: ludo-dice-pulse 1.9s ease-in-out infinite; }
+.ludo-dice.is-active:hover { transform: translateY(-1px); box-shadow: 0 12px 23px #c5684733, 0 0 0 3px #e7a47b30, inset 0 2px #fff; }
+.ludo-dice.is-active:active { transform: scale(.96); }
+.ludo-dice:focus-visible { outline: 3px solid #9a593e; outline-offset: 4px; }
+.ludo-dice:disabled { opacity: .58; box-shadow: 0 4px 10px #40372a12, inset 0 1px #fff; }
+.ludo-dice.is-rolling { opacity: 1; border-color: #df8b69; box-shadow: 0 12px 26px #c5684740, 0 0 0 4px #e7a47b35, inset 0 2px #fff; cursor: wait; }
 .ludo-dice > svg { width: 29px; height: 29px; }
 .ludo-dice i { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: #293630; transform: translate(-50%, -50%); box-shadow: inset 0 1px 1px #fff3; }
 .ludo-turn-hint { min-height: 35px; max-width: 250px; margin: 4px 0 12px; color: #707b74; font-size: 12px; line-height: 1.45; }
-.ludo-roll-button { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 12px 18px; border: 1px solid #c9513c; border-radius: 14px; color: #fffaf3; background: linear-gradient(145deg, #e87858, #ce513f); box-shadow: 0 7px 14px #ba4c3730, inset 0 1px #ffffff40; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; touch-action: manipulation; transition: transform .16s ease, box-shadow .16s ease, filter .16s ease; }
-.ludo-roll-button:hover:not(:disabled) { filter: saturate(1.08) brightness(1.04); transform: translateY(-1px); box-shadow: 0 9px 18px #ba4c3740, inset 0 1px #ffffff40; }
-.ludo-roll-button:active:not(:disabled) { transform: translateY(1px); }
-.ludo-roll-button:focus-visible { outline: 3px solid #9a593e; outline-offset: 3px; }
-.ludo-roll-button:disabled { opacity: .6; cursor: wait; }
-.ludo-roll-button svg { width: 18px; height: 18px; }
-.ludo-token-picker { display: grid; width: 100%; gap: 6px; }
-.ludo-token-picker button { display: flex; align-items: center; gap: 9px; min-height: 45px; padding: 6px 10px; border: 1px solid #e7e3d9; border-radius: 12px; color: var(--ludo-ink); background: #fff; text-align: left; cursor: pointer; }
-.ludo-token-picker button:hover:not(:disabled), .ludo-token-picker button:focus-visible { border-color: #d59c76; outline: 2px solid #e8cdaa77; }
-.ludo-token-picker button:disabled { opacity: .55; cursor: wait; }
-.ludo-picker-token { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border: 2px solid #fff; border-radius: 50%; color: #fff; box-shadow: 0 2px 5px #26332c33; font-size: 11px; font-weight: 900; }
-.ludo-token-picker button > span:last-child { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
-.ludo-token-picker small { color: #88918b; font-size: 10px; font-weight: 500; }
 .ludo-moving-note { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: #69766e; font-size: 11px; }
 .ludo-moving-note > span { width: 7px; height: 7px; border-radius: 50%; background: #e2805a; animation: ludo-dot 1s ease-in-out infinite; }
 .ludo-quick-controls { display: grid; grid-template-columns: 1fr 1fr; padding: 7px; }
@@ -127,6 +126,9 @@
 
 @keyframes ludo-ring { 50% { transform: scale(1.1); opacity: .56; } }
 @keyframes ludo-dot { 50% { opacity: .35; transform: scale(.78); } }
+@keyframes ludo-dice-pulse { 50% { box-shadow: 0 11px 23px #c5684724, 0 0 0 4px #e7a47b27, inset 0 2px #fff; transform: translateY(-1px); } }
+@keyframes ludo-token-bob { 50% { transform: translateY(-.06px) scale(1.06); } }
+@keyframes ludo-selected { from { transform: scale(.84); opacity: .35; } to { transform: scale(1.08); opacity: 1; } }
 
 @media (max-width: 850px) {
   .ludo-play-layout { grid-template-columns: minmax(0, 1fr) 255px; gap: 11px; }
@@ -163,12 +165,6 @@
   .ludo-dice { grid-column: 2; grid-row: 1 / span 2; width: 54px; height: 54px; margin: 0; border-radius: 14px; }
   .ludo-dice i { width: 8px; height: 8px; }
   .ludo-turn-hint { grid-column: 1; grid-row: 2; min-height: auto; max-width: none; margin: 8px 0 10px; font-size: 11px; }
-  .ludo-roll-button, .ludo-token-picker { grid-column: 1 / -1; }
-  .ludo-roll-button { min-height: 46px; }
-  .ludo-token-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ludo-token-picker button { min-width: 0; min-height: 42px; padding-inline: 7px; }
-  .ludo-token-picker button > span:last-child { font-size: 10px; }
-  .ludo-token-picker small { font-size: 9px; }
   .ludo-quick-controls { grid-column: 1; }
   .ludo-rules { grid-column: 1; }
   .ludo-footer-note { margin-top: 9px; font-size: 9px; }

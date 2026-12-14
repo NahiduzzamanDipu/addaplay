@@ -132,8 +132,49 @@ describe('AddaPlay Frontend Core', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /ছক্কা চালুন!/i }));
+    const dice = screen.getByRole('button', { name: /আপনার চাল। ছক্কায় ট্যাপ করে চাল দিন/i });
+    expect(screen.queryByRole('button', { name: /ছক্কা চালুন/i })).toBeNull();
+    fireEvent.click(dice);
+    fireEvent.click(dice);
     expect(sendAction).toHaveBeenCalledWith('roll_dice');
+    expect(sendAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves only the directly tapped eligible Ludo token and ignores invalid token taps', () => {
+    usePrefsStore.getState().setLanguage('bn');
+    const sendAction = vi.fn();
+    const players = [
+      { id: 'p1', nickname: 'Dipu', avatar_id: 'tiger', is_host: true, ready: true, connection_status: 'connected' as const, score: 0 },
+      { id: 'p2', nickname: 'Nahid', avatar_id: 'cricket', is_host: false, ready: true, connection_status: 'connected' as const, score: 0 },
+    ];
+    const { container } = render(
+      <LudoArena
+        publicState={{
+          phase: 'PLAYING', step: 'MOVE', is_team_mode: false,
+          active_houses: ['red', 'yellow'], houses: { red: ['p1'], yellow: ['p2'] },
+          current_house: 'red', current_player_id: 'p1',
+          tokens: { red: [-1, 12, -1, -1], yellow: [-1, -1, -1, -1] },
+          tokens_to_win: 4, last_dice: 6, movable_indices: [0, 1],
+          last_action_en: 'Dipu rolled a 6! Pick a glowing token to move.',
+          last_action_bn: 'Dipu তুলেছে ৬! উজ্জ্বল গুটিগুলোর একটি বেছে নাও।',
+        }}
+        privateState={{ my_house: 'red', is_my_turn: true, can_roll: false, can_move: true }}
+        players={players}
+        you={players[0]}
+        timer={null}
+        sendAction={sendAction}
+      />
+    );
+
+    expect(container.querySelector('.ludo-token-picker')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /হলুদ ঘর, Nahid, গুটি 1/i }));
+    expect(sendAction).not.toHaveBeenCalled();
+
+    const eligibleToken = screen.getByRole('button', { name: /লাল ঘর, Dipu, গুটি 1, বেছে নেওয়া যাবে/i });
+    fireEvent.click(eligibleToken);
+    fireEvent.click(eligibleToken);
+    expect(sendAction).toHaveBeenCalledTimes(1);
+    expect(sendAction).toHaveBeenCalledWith('move_token', { token_index: 0 });
   });
 
   it('renders Killer Killer hunt actions for citizens', () => {
