@@ -42,7 +42,7 @@ def test_auto_unique_avatars_assigned_for_every_player(client):
     assert len(set(avatars)) == 8
 
 
-def test_ludo_solo_capture_home_and_25_player_team_mode():
+def test_ludo_solo_capture_home_and_six_player_limit():
     engine = LudoEngine()
     plist, pmap = _make_players(2)
     state = engine.initialize(plist, {"tokens_to_win": 2}, {}).state
@@ -67,6 +67,13 @@ def test_ludo_solo_capture_home_and_25_player_team_mode():
     assert tr_cap.finished is False
     assert state["tokens"][opp_house][0] == -1
     assert state["current_house"] == cur_house
+    movement = state["last_movement"]
+    assert movement["event_id"]
+    assert movement["variant"] == "classic"
+    assert {item["token_id"] for item in movement["moves"]} == {f"{cur_house}:0", f"{opp_house}:0"}
+    assert next(item for item in movement["moves"] if item["token_id"] == f"{cur_house}:0")["progress_path"] == [1, 2, 3]
+    assert next(item for item in movement["moves"] if item["token_id"] == f"{opp_house}:0")["progress_path"] == [29 if cur_house == "red" else 3, -1]
+    assert movement["captures"] == [f"{opp_house}:0"]
 
     # Now move token 1 from 55 -> 56 (2nd finished token -> WINS!)
     state["step"] = "MOVE"
@@ -77,11 +84,70 @@ def test_ludo_solo_capture_home_and_25_player_team_mode():
     assert state["winner_house"] == cur_house
     assert state["tokens"][cur_house].count(FINISH_PROGRESS) == 2
 
-    # 25-player Team Ludo splits evenly into 4 houses
-    p25, _ = _make_players(25)
-    s25 = engine.initialize(p25, {"tokens_to_win": 2}, {}).state
-    assert s25["is_team_mode"] is True
-    assert sum(len(v) for v in s25["houses"].values()) == 25
+    for count in range(2, 7):
+        participants, _ = _make_players(count)
+        state_n = engine.initialize(participants, {}, {}).state
+        assert sum(len(members) for members in state_n["houses"].values()) == count
+        assert len(state_n["active_houses"]) == (2 if count == 2 else count)
+        if count >= 5:
+            assert state_n["board_variant"] == "six-player"
+            assert state_n["track_length"] == 60
+            assert state_n["finish_progress"] == 68
+            assert state_n["is_team_mode"] is False
+            assert len(set(state_n["houses"].keys())) == count
+        else:
+            assert state_n["board_variant"] == "classic"
+
+    for count in (7, 25):
+        too_many, _ = _make_players(count)
+        try:
+            engine.initialize(too_many, {}, {})
+            assert False, "Ludo must reject more than six players"
+        except GameError as error:
+            assert error.code == "INVALID_PLAYER_COUNT"
+
+
+def test_ludo_six_player_route_capture_and_home_progress():
+    engine = LudoEngine()
+    players, pmap = _make_players(6)
+    state = engine.initialize(players, {"tokens_to_win": 2}, {}).state
+    moving_house = state["current_house"]
+    target_global = (state["start_offsets"][moving_house] + 6) % state["track_length"]
+    captured_house = next(house for house in state["active_houses"] if house != moving_house)
+    captured_progress = (target_global - state["start_offsets"][captured_house]) % state["track_length"]
+    assert captured_progress <= state["track_length"] - 2
+    assert target_global not in state["safe_global_squares"]
+
+    state["tokens"][moving_house] = [4, -1, -1, -1]
+    state["tokens"][captured_house] = [captured_progress, -1, -1, -1]
+    state["step"] = "MOVE"
+    state["last_dice"] = 2
+    state["movable_indices"] = [0]
+    engine.handle_action(state, state["current_player_id"], "move_token", {"token_index": 0}, True, pmap)
+
+    assert state["tokens"][moving_house][0] == 6
+    assert state["tokens"][captured_house][0] == -1
+    paths = {move["token_id"]: move["progress_path"] for move in state["last_movement"]["moves"]}
+    assert paths[f"{moving_house}:0"] == [4, 5, 6]
+    assert paths[f"{captured_house}:0"] == [captured_progress, -1]
+    assert state["last_movement"]["track_length"] == 60
+
+    state["tokens"][moving_house] = [59, -1, -1, -1]
+    state["step"] = "MOVE"
+    state["last_dice"] = 1
+    state["movable_indices"] = [0]
+    engine.handle_action(state, state["current_player_id"], "move_token", {"token_index": 0}, True, pmap)
+    assert state["tokens"][moving_house][0] == 60
+    assert state["last_movement"]["moves"][0]["progress_path"] == [59, 60]
+
+    state["tokens"][moving_house] = [67, -1, -1, -1]
+    state["current_house"] = moving_house
+    state["current_player_id"] = state["houses"][moving_house][0]
+    state["step"] = "MOVE"
+    state["last_dice"] = 1
+    state["movable_indices"] = [0]
+    engine.handle_action(state, state["current_player_id"], "move_token", {"token_index": 0}, True, pmap)
+    assert state["tokens"][moving_house][0] == state["finish_progress"] == 68
 
 
 def test_ludo_host_cannot_act_out_of_turn_and_roll_request_is_idempotent(monkeypatch):
@@ -574,7 +640,7 @@ def test_all_13_games_initialize_cleanly_with_25_players():
     for entry in catalog:
         engine = GAME_REGISTRY.get_engine(entry["id"])
         assert engine is not None
-        assert engine.meta.max_players == 25
+        assert engine.meta.max_players == (6 if entry["id"] == "ludo" else 25)
         settings = engine.default_settings()
         if entry["id"] == "uno":
             settings = {"starting_cards": 9, "turn_seconds": 30}
@@ -583,10 +649,11 @@ def test_all_13_games_initialize_cleanly_with_25_players():
         elif entry["id"] == "killer_killer":
             settings = {**settings, "killer_count": 3}
 
-        engine.validate_start(plist, settings)
-        tr = engine.initialize(plist, settings, {})
-        pub = engine.serialize_public_state(tr.state, pmap)
-        priv = engine.serialize_private_state(tr.state, plist[0].id)
+        game_players, game_player_map = _make_players(6 if entry["id"] == "ludo" else 25)
+        engine.validate_start(game_players, settings)
+        tr = engine.initialize(game_players, settings, {})
+        pub = engine.serialize_public_state(tr.state, game_player_map)
+        priv = engine.serialize_private_state(tr.state, game_players[0].id)
         assert pub["game_id"] == entry["id"]
         assert isinstance(priv, dict)
 
@@ -602,5 +669,6 @@ def test_all_13_games_initialize_cleanly_with_25_players():
         elif entry["id"] == "chor_police":
             assert len(tr.state["culprit_ids"]) == 3
         elif entry["id"] == "ludo":
-            assert tr.state["is_team_mode"] is True
-            assert sum(len(m) for m in tr.state["houses"].values()) == 25
+            assert tr.state["board_variant"] == "six-player"
+            assert tr.state["is_team_mode"] is False
+            assert sum(len(m) for m in tr.state["houses"].values()) == 6

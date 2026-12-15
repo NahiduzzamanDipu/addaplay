@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db.models import MatchHistory, MatchPlayerScore, RoomRecord
 from app.games.base import BaseGameEngine, EngineTransition, GameError, RoomPlayer, TimerSpec
 from app.games.registry import GAME_REGISTRY
-from app.schemas.rooms import MAX_ROOM_PLAYERS, ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
+from app.schemas.rooms import MAX_LUDO_PLAYERS, MAX_ROOM_PLAYERS, ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
 from app.services import pack_service
 from app.services.state_store import RoomStateStore
 
@@ -240,6 +240,13 @@ class RoomManager:
             if engine is None:
                 game_id = "guess_the_spy"
                 engine = GAME_REGISTRY.get_engine(game_id)
+            if game_id == "ludo" and max_players > MAX_LUDO_PLAYERS:
+                raise GameError(
+                    "INVALID_PLAYER_LIMIT",
+                    f"Ludo rooms can have at most {MAX_LUDO_PLAYERS} players.",
+                    f"লুডু রুমে সর্বোচ্চ {MAX_LUDO_PLAYERS} জন খেলতে পারবেন।",
+                    status_code=422,
+                )
             default_settings = engine.default_settings() if engine else {}
             if engine and isinstance(game_settings, dict):
                 default_settings = engine.validate_settings(
@@ -300,18 +307,22 @@ class RoomManager:
     async def inspect_room(self, raw_code: str) -> dict[str, Any]:
         room = self.get_room_or_raise(raw_code)
         async with room.lock:
+            capacity = min(room.max_players, MAX_LUDO_PLAYERS) if room.selected_game == "ludo" else room.max_players
+            room_summary = room.to_room_summary()
+            room_summary["max_players"] = capacity
             return {
-                "room": room.to_room_summary(),
-                "joinable": room.status == "lobby" and len(room.players) < room.max_players,
+                "room": room_summary,
+                "joinable": room.status == "lobby" and len(room.players) < capacity,
             }
 
     async def list_public_rooms(self) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         for room in list(self._rooms.values()):
+            capacity = min(room.max_players, MAX_LUDO_PLAYERS) if room.selected_game == "ludo" else room.max_players
             if (
                 room.privacy == "public"
                 and room.status == "lobby"
-                and len(room.players) < room.max_players
+                and len(room.players) < capacity
             ):
                 host = room.players.get(room.host_id)
                 result.append(
@@ -320,7 +331,7 @@ class RoomManager:
                         "host_nickname": host.nickname if host else "Host",
                         "selected_game": room.selected_game,
                         "player_count": len(room.players),
-                        "max_players": room.max_players,
+                        "max_players": capacity,
                         "created_at": room.created_at.isoformat(),
                     }
                 )
@@ -345,11 +356,20 @@ class RoomManager:
                     "খেলা ইতোমধ্যেই শুরু হয়ে গেছে। হোস্ট লবিতে ফেরা পর্যন্ত অপেক্ষা করুন।",
                     status_code=409,
                 )
-            if len(room.players) >= room.max_players:
+            capacity = min(room.max_players, MAX_LUDO_PLAYERS) if room.selected_game == "ludo" else room.max_players
+            if len(room.players) >= capacity:
                 raise GameError(
                     "ROOM_FULL",
-                    f"Room {room.code} is full ({room.max_players}/{room.max_players} players).",
-                    f"রুম {room.code} পূর্ণ হয়ে গেছে ({room.max_players}/{room.max_players} জন)।",
+                    (
+                        "This Ludo room is full. Maximum 6 players allowed."
+                        if room.selected_game == "ludo" and capacity == MAX_LUDO_PLAYERS
+                        else f"Room {room.code} is full ({capacity}/{capacity} players)."
+                    ),
+                    (
+                        "এই লুডু রুমটি পূর্ণ। সর্বোচ্চ ৬ জন খেলতে পারবেন।"
+                        if room.selected_game == "ludo" and capacity == MAX_LUDO_PLAYERS
+                        else f"রুম {room.code} পূর্ণ হয়ে গেছে ({capacity}/{capacity} জন)।"
+                    ),
                     status_code=409,
                 )
             existing_lower = {p.nickname.strip().lower() for p in room.players.values()}
@@ -379,6 +399,9 @@ class RoomManager:
             room.tokens[token] = player_id
             room.player_tokens[player_id] = token
             room.last_activity = time.monotonic()
+            selected_engine = GAME_REGISTRY.get_engine(room.selected_game)
+            if selected_engine is not None:
+                room.game_settings = selected_engine.validate_settings(room.game_settings, len(room.players))
 
             if room.idle_task and not room.idle_task.done():
                 room.idle_task.cancel()
@@ -651,6 +674,15 @@ class RoomManager:
                         "This game is coming soon in Phase 3 and cannot be started yet.",
                         "এই খেলাটি পরবর্তী আপডেটে আসছে, এখনই শুরু করা যাবে না।",
                     )
+                if game_id == "ludo":
+                    if len(room.players) > MAX_LUDO_PLAYERS:
+                        raise GameError(
+                            "ROOM_TOO_LARGE_FOR_LUDO",
+                            "This room has more than 6 players. Remove players before choosing Ludo.",
+                            "এই রুমে ৬ জনের বেশি খেলোয়াড় আছে। লুডু বেছে নেওয়ার আগে খেলোয়াড় কমান।",
+                            status_code=409,
+                        )
+                    room.max_players = min(room.max_players, MAX_LUDO_PLAYERS)
                 room.selected_game = game_id
                 incoming_settings = payload.get("settings")
                 if isinstance(incoming_settings, dict):
@@ -681,11 +713,12 @@ class RoomManager:
                 self._require_host(is_host)
                 if "max_players" in payload:
                     new_max = int(payload["max_players"])
-                    if new_max < len(room.players) or new_max < 2 or new_max > MAX_ROOM_PLAYERS:
+                    player_limit = MAX_LUDO_PLAYERS if room.selected_game == "ludo" else MAX_ROOM_PLAYERS
+                    if new_max < len(room.players) or new_max < 2 or new_max > player_limit:
                         raise GameError(
                             "INVALID_PLAYER_LIMIT",
-                            f"Player limit must be between current player count and {MAX_ROOM_PLAYERS}.",
-                            f"খেলোয়াড় সংখ্যা বর্তমান খেলোয়াড় থেকে {MAX_ROOM_PLAYERS}-এর মধ্যে হতে হবে।",
+                            f"Player limit must be between current player count and {player_limit}.",
+                            f"খেলোয়াড় সংখ্যা বর্তমান খেলোয়াড় থেকে {player_limit}-এর মধ্যে হতে হবে।",
                         )
                     room.max_players = new_max
                 if "privacy" in payload and payload["privacy"] in ("private", "public"):
@@ -1132,6 +1165,11 @@ class RoomManager:
 
         if room.host_id == player_id:
             await self._transfer_host_to_next_locked(room, reason=f"host_{reason}")
+
+        if room.status == "lobby":
+            selected_engine = GAME_REGISTRY.get_engine(room.selected_game)
+            if selected_engine is not None:
+                room.game_settings = selected_engine.validate_settings(room.game_settings, len(room.players))
 
         if room.status == "in_game" and room.game_state is not None:
             engine = GAME_REGISTRY.get_engine(room.selected_game)

@@ -22,6 +22,11 @@ export const CreateRoomPage: React.FC = () => {
   const [playableGames, setPlayableGames] = useState<GameCatalogItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const playerCapacityLimit = selectedGame === 'ludo' ? 6 : 25;
+
+  useEffect(() => {
+    if (selectedGame === 'ludo' && maxPlayers > 6) setMaxPlayers(6);
+  }, [selectedGame, maxPlayers]);
 
   useEffect(() => {
     api
@@ -129,20 +134,20 @@ export const CreateRoomPage: React.FC = () => {
               </label>
               <span className="font-display text-lg sm:text-xl font-bold text-amber-400">{maxPlayers}</span>
             </div>
+            {selectedGame === 'ludo' && <p className="mb-2 text-[11px] font-medium text-[var(--text-secondary)]">{pick('Maximum 6 players · 1 player is in the room', 'সর্বোচ্চ ৬ জন · রুমে এখন ১ জন')}</p>}
             <input
               id="max-players"
               type="range"
               min={2}
-              max={25}
-              value={maxPlayers}
+              max={playerCapacityLimit}
+              value={Math.min(maxPlayers, playerCapacityLimit)}
               onChange={(e) => setMaxPlayers(Number(e.target.value))}
               className="w-full cursor-pointer"
             />
             <div className="flex justify-between text-[10px] font-semibold text-[var(--text-secondary)]">
               <span>2</span>
-              <span>10</span>
-              <span>18</span>
-              <span>25</span>
+              {selectedGame === 'ludo' ? <span>4</span> : <><span>10</span><span>18</span></>}
+              <span>{playerCapacityLimit}</span>
             </div>
           </div>
 
@@ -186,7 +191,10 @@ export const CreateRoomPage: React.FC = () => {
                   <button
                     key={g.id}
                     type="button"
-                    onClick={() => setSelectedGame(g.id)}
+                    onClick={() => {
+                      setSelectedGame(g.id);
+                      if (g.id === 'ludo' && maxPlayers > 6) setMaxPlayers(6);
+                    }}
                     className={`rounded-xl sm:rounded-2xl border p-2.5 text-left transition-all cursor-pointer ${
                       selectedGame === g.id
                         ? 'border-amber-400 bg-amber-500/15'

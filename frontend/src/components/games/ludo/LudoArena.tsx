@@ -7,18 +7,13 @@ import { soundEngine } from '../../../lib/sound';
 import { usePrefsStore, useT } from '../../../store/usePrefsStore';
 import type { ActiveTimerInfo, RoomPlayer } from '../../../types';
 import {
-  FINISH_PROGRESS,
-  FINISH_SLOTS,
-  HOME_PATHS,
-  OUTER_LOOP,
-  SAFE_TRACK_INDEXES,
-  START_OFFSET,
-  YARD_SLOTS,
+  getLudoBoard,
   stackOffsets,
   tokenBoardPoint,
-  tokenMovePath,
   type HouseColor,
+  type LudoBoardGeometry,
 } from './ludoBoard';
+import { buildMovementPlans, movementPlanDuration, type ConfirmedMovementEvent, type TokenMovementPlan } from './ludoMovement';
 import './LudoArena.css';
 
 interface Props {
@@ -30,12 +25,14 @@ interface Props {
   sendAction: (action: string, data?: Record<string, unknown>) => void;
 }
 
-const HOUSE_ORDER: HouseColor[] = ['red', 'green', 'yellow', 'blue'];
+const HOUSE_ORDER: HouseColor[] = ['red', 'green', 'yellow', 'blue', 'orange', 'purple'];
 const HOUSE_STYLE: Record<HouseColor, { fill: string; light: string; en: string; bn: string }> = {
   red: { fill: '#E4474F', light: '#FF9A91', en: 'Red', bn: 'লাল' },
   green: { fill: '#168E69', light: '#70E0B3', en: 'Green', bn: 'সবুজ' },
   yellow: { fill: '#E6AD2F', light: '#FFE18A', en: 'Yellow', bn: 'হলুদ' },
   blue: { fill: '#3978D4', light: '#9BC7FF', en: 'Blue', bn: 'নীল' },
+  orange: { fill: '#E77736', light: '#FFC38A', en: 'Orange', bn: 'কমলা' },
+  purple: { fill: '#8658C9', light: '#C6A7FF', en: 'Purple', bn: 'বেগুনি' },
 };
 
 const DICE_PIPS: Record<number, Array<[number, number]>> = {
@@ -58,46 +55,36 @@ type TokenRenderItem = {
   hitRadius: number;
   playable: boolean;
   owner: string;
-  previousProgress: number;
 };
-
-function cloneTokenMap(tokens: TokenMap): TokenMap {
-  return Object.fromEntries(Object.entries(tokens).map(([color, values]) => [color, [...values]]));
-}
-
-function getTokenProgressSteps(from: number, to: number): number[] {
-  if (from === to) return [to];
-  if (from < 0 && to === 0) return [-1, 0];
-  if (from >= 0 && to > from) return Array.from({ length: to - from + 1 }, (_, i) => from + i + 1);
-  return [to];
-}
 
 function makeTokenItems({
   houses,
   activeHouses,
   tokens,
-  previousTokens,
   currentHouse,
   step,
   canMove,
   movableIndices,
   playerMap,
+  board,
+  finishProgress,
 }: {
   houses: Record<string, string[]>;
   activeHouses: HouseColor[];
   tokens: TokenMap;
-  previousTokens: TokenMap;
   currentHouse: HouseColor;
   step: string;
   canMove: boolean;
   movableIndices: number[];
   playerMap: Record<string, RoomPlayer>;
+  board: LudoBoardGeometry;
+  finishProgress: number;
 }): TokenRenderItem[] {
   const buckets = new Map<string, Array<Omit<TokenRenderItem, 'row' | 'col' | 'radius' | 'hitRadius'>>>();
   for (const color of activeHouses) {
     const tokenProgresses = tokens[color] || [-1, -1, -1, -1];
     tokenProgresses.forEach((progress, index) => {
-      const [row, col] = tokenBoardPoint(color, progress, index);
+      const [row, col] = tokenBoardPoint(color, progress, index, board);
       const key = `${row.toFixed(3)},${col.toFixed(3)}`;
       const item = {
         color,
@@ -105,7 +92,6 @@ function makeTokenItems({
         progress,
         playable: color === currentHouse && canMove && step === 'MOVE' && movableIndices.includes(index),
         owner: playerMap[houses[color]?.[0] || '']?.nickname || HOUSE_STYLE[color].en,
-        previousProgress: previousTokens[color]?.[index] ?? progress,
       };
       buckets.set(key, [...(buckets.get(key) || []), item]);
     });
@@ -114,7 +100,7 @@ function makeTokenItems({
   const items: TokenRenderItem[] = [];
   for (const bucket of buckets.values()) {
     const first = bucket[0];
-    const [baseRow, baseCol] = tokenBoardPoint(first.color, first.progress, first.index);
+    const [baseRow, baseCol] = tokenBoardPoint(first.color, first.progress, first.index, board);
     const offsets = stackOffsets(bucket.length);
     bucket.forEach((item, index) => {
       const offset = offsets[index];
@@ -122,7 +108,9 @@ function makeTokenItems({
         ...item,
         row: baseRow + offset.y,
         col: baseCol + offset.x,
-        radius: item.progress === FINISH_PROGRESS ? Math.min(offset.radius, 0.16) : offset.radius,
+        radius: board.variant === 'six-player'
+          ? Math.min(offset.radius, item.progress === finishProgress ? 0.12 : 0.2)
+          : item.progress === finishProgress ? Math.min(offset.radius, 0.16) : offset.radius,
         hitRadius: bucket.length === 1 ? 0.46 : Math.max(0.12, offset.radius * 0.92),
       });
     });
@@ -142,9 +130,10 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const [movePending, setMovePending] = useState(false);
   const [moving, setMoving] = useState(false);
   const [selectedToken, setSelectedToken] = useState<string | null>(null);
-  const [displayTokens, setDisplayTokens] = useState<TokenMap>(() => cloneTokenMap((publicState.tokens as TokenMap) || {}));
-  const displayTokensRef = useRef(displayTokens);
-  const authoritativeTokensRef = useRef(cloneTokenMap((publicState.tokens as TokenMap) || {}));
+  const movementEvent = publicState.last_movement as ConfirmedMovementEvent | null;
+  const [movementPlans, setMovementPlans] = useState<TokenMovementPlan[]>([]);
+  const [captureToast, setCaptureToast] = useState(false);
+  const seenMovementIdRef = useRef(movementEvent?.event_id || '');
   const movementTimersRef = useRef<Array<ReturnType<typeof window.setTimeout>>>([]);
   const rollPendingRef = useRef(false);
   const movePendingRef = useRef(false);
@@ -153,6 +142,8 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const step = String(publicState.step || 'ROLL');
   const phase = String(publicState.phase || 'PLAYING');
   const activeHouses = (publicState.active_houses as HouseColor[]) || ['red', 'yellow'];
+  const board = getLudoBoard(publicState.board_variant);
+  const finishProgress = Number(publicState.finish_progress || board.finishProgress);
   const houses = (publicState.houses as Record<string, string[]>) || {};
   const currentHouse = (publicState.current_house as HouseColor) || 'red';
   const currentPlayerId = String(publicState.current_player_id || '');
@@ -162,7 +153,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const tokensToWin = Number(publicState.tokens_to_win || settings.tokens_to_win || 4);
   const lastDice = Number(publicState.last_dice || 0);
   const movableIndices = (publicState.movable_indices as number[]) || [];
-  const safeSquares = (publicState.safe_global_squares as number[]) || SAFE_TRACK_INDEXES;
+  const safeSquares = (publicState.safe_global_squares as number[]) || board.safeTrackIndexes;
   const lastEn = String(publicState.last_action_en || '');
   const lastBn = String(publicState.last_action_bn || '');
   const myHouse = (privateState.my_house as HouseColor) || 'red';
@@ -172,7 +163,6 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
   const isTeamMode = Boolean(publicState.is_team_mode);
   const isReconnecting = you.connection_status !== 'connected';
   const reducedMotion = systemReducedMotion || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
-  const animationStepMs = settings.animation_speed === 'fast' ? 85 : settings.animation_speed === 'relaxed' ? 190 : 125;
   const tokenSignature = activeHouses.map((color) => `${color}:${(tokens[color] || []).join(',')}`).join('|');
   const playerMap = useMemo(() => Object.fromEntries(players.map((player) => [player.id, player])), [players]);
   const currentPlayer = playerMap[currentPlayerId];
@@ -187,62 +177,32 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
     return () => query.removeEventListener?.('change', update);
   }, []);
 
-  // The server's token progress is the source of truth. Locally, replay each accepted
-  // progress point in sequence so every client sees the same cell-by-cell route.
+  // Reconcile only server-confirmed movement events. The event ID also prevents stale
+  // animation replay when a client reconnects during or after the move.
   useEffect(() => {
+    if (!movementEvent?.event_id || movementEvent.event_id === seenMovementIdRef.current) return;
+    seenMovementIdRef.current = movementEvent.event_id;
+    const speed = settings.animation_speed === 'fast' || settings.animation_speed === 'relaxed'
+      ? settings.animation_speed
+      : 'normal';
+    const plans = buildMovementPlans(movementEvent, speed);
+    setMovementPlans(reducedMotion ? [] : plans);
+    setMoving(!reducedMotion && plans.length > 0);
+    setCaptureToast(movementEvent.captures.length > 0);
     movementTimersRef.current.forEach(window.clearTimeout);
     movementTimersRef.current = [];
-    const nextTokens = cloneTokenMap(tokens);
-    const sourceTokens = displayTokensRef.current;
-    const moves = activeHouses.flatMap((color) => (nextTokens[color] || []).flatMap((target, index) => {
-      const from = sourceTokens[color]?.[index] ?? target;
-      return from === target ? [] : [{ color, index, from, target }];
-    }));
-    authoritativeTokensRef.current = nextTokens;
-    if (moves.length === 0) {
-      setMoving(false);
-      return;
-    }
-
-    if (reducedMotion) {
-      displayTokensRef.current = nextTokens;
-      setDisplayTokens(nextTokens);
-      setMoving(false);
-      return;
-    }
-
-    setMoving(true);
-
-    const setPieceProgress = (color: string, index: number, progress: number) => {
-      const updated = cloneTokenMap(displayTokensRef.current);
-      updated[color] = [...(updated[color] || [-1, -1, -1, -1])];
-      updated[color][index] = progress;
-      displayTokensRef.current = updated;
-      setDisplayTokens(updated);
-    };
-    let longestMoveMs = 0;
-    moves.forEach(({ color, index, from, target }) => {
-      const progressSteps = getTokenProgressSteps(from, target);
-      const isCapture = target === -1 && from >= 0;
-      const stepDelay = isCapture ? Math.round(animationStepMs * 1.5) : animationStepMs;
-      progressSteps.forEach((progress, stepIndex) => {
-        if (stepIndex === 0) return;
-        const delay = stepDelay * stepIndex;
-        longestMoveMs = Math.max(longestMoveMs, delay);
-        movementTimersRef.current.push(window.setTimeout(() => setPieceProgress(color, index, progress), delay));
-      });
-    });
     movementTimersRef.current.push(window.setTimeout(() => {
-      displayTokensRef.current = nextTokens;
-      setDisplayTokens(nextTokens);
+      setMovementPlans([]);
       setMoving(false);
-    }, longestMoveMs + 20));
-    return () => movementTimersRef.current.forEach(window.clearTimeout);
-  }, [tokenSignature, reducedMotion, animationStepMs]);
+    }, reducedMotion ? 0 : movementPlanDuration(plans) + 140));
+    if (movementEvent.captures.length) {
+      movementTimersRef.current.push(window.setTimeout(() => setCaptureToast(false), reducedMotion ? 1300 : movementPlanDuration(plans) + 1200));
+    }
+  }, [movementEvent?.event_id, reducedMotion, settings.animation_speed]);
 
   useEffect(() => () => {
-    movementTimersRef.current.forEach(window.clearTimeout);
     pendingTimersRef.current.forEach(window.clearTimeout);
+    movementTimersRef.current.forEach(window.clearTimeout);
   }, []);
 
   useEffect(() => {
@@ -258,26 +218,27 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
     setSelectedToken(null);
   }, [tokenSignature, currentPlayerId, step]);
 
-  const houseCounts = useMemo(() => Object.fromEntries(HOUSE_ORDER.map((color) => {
+  const houseCounts = useMemo(() => Object.fromEntries(activeHouses.map((color) => {
     const pieces = tokens[color] || [-1, -1, -1, -1];
     return [color, {
       base: pieces.filter((progress) => progress < 0).length,
-      board: pieces.filter((progress) => progress >= 0 && progress < FINISH_PROGRESS).length,
-      home: pieces.filter((progress) => progress === FINISH_PROGRESS).length,
+      board: pieces.filter((progress) => progress >= 0 && progress < finishProgress).length,
+      home: pieces.filter((progress) => progress === finishProgress).length,
     }];
-  })), [tokenSignature]);
+  })), [tokenSignature, finishProgress]);
 
-  const previousTokens = authoritativeTokensRef.current;
+  const movementPlanMap = useMemo(() => Object.fromEntries(movementPlans.map((plan) => [plan.tokenId, plan])), [movementPlans]);
   const tokenItems = makeTokenItems({
     houses,
     activeHouses,
-    tokens: displayTokens,
-    previousTokens,
+    tokens,
     currentHouse,
     step,
     canMove,
     movableIndices,
     playerMap,
+    board,
+    finishProgress,
   });
 
   const requestRoll = () => {
@@ -323,7 +284,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
                   : 'TURN_TRANSITION';
 
   return (
-    <main className="ludo-arena" data-reduced-motion={reducedMotion ? 'true' : 'false'} data-interaction-state={gameplayState}>
+    <main className="ludo-arena" data-reduced-motion={reducedMotion ? 'true' : 'false'} data-board-variant={board.variant} data-interaction-state={gameplayState}>
       <header className="ludo-header">
         <div className="ludo-brand-lockup">
           <span className="ludo-brand-mark"><Dices aria-hidden="true" /></span>
@@ -331,7 +292,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
         </div>
         <div className="ludo-header-status">
           <span className={`ludo-mode-pill ${isTeamMode ? 'is-team' : ''}`}>
-            {isTeamMode ? pick('TEAM TABLE', 'টিম লুডু') : pick('CLASSIC', 'ক্লাসিক')}
+            {isTeamMode ? pick('TEAM TABLE', 'টিম লুডু') : board.variant === 'six-player' ? pick('SIX-HOUSE', 'ছয় ঘর') : pick('CLASSIC', 'ক্লাসিক')}
           </span>
           <span className={`ludo-turn-pill ${isMyTurn ? 'is-yours' : ''}`} aria-live="polite">
             <i aria-hidden="true" />
@@ -344,7 +305,7 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
         <span className="ludo-status-icon"><Sparkles aria-hidden="true" /></span>
         <span className="ludo-status-copy">
           <strong>{extraTurn ? pick('EXTRA TURN!', 'আবার আপনার চাল!') : canMove ? pick('SELECT A TOKEN', 'একটি গুটি বেছে নিন') : isMyTurn ? pick('YOUR TURN · ROLL THE DICE', 'আপনার চাল · ছক্কা দিন') : pick('THE TABLE IS MOVING', 'খেলা চলছে')}</strong>
-          <small>{rollPending ? pick('Rolling… waiting for the server result', 'ছক্কা গড়াচ্ছে… সার্ভারের ফলাফলের অপেক্ষায়') : movePending || tokenItems.some((item) => item.progress !== item.previousProgress) ? pick('Moving along the track…', 'গুটি পথে এগোচ্ছে…') : pick(lastEn, lastBn)}</small>
+          <small>{rollPending ? pick('Rolling… waiting for the server result', 'ছক্কা গড়াচ্ছে… সার্ভারের ফলাফলের অপেক্ষায়') : movePending || movementPlans.length > 0 ? pick('Moving along the track…', 'গুটি পথে এগোচ্ছে…') : pick(lastEn, lastBn)}</small>
         </span>
         <TimerPill timer={timer} />
       </section>
@@ -376,59 +337,77 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
       <div className="ludo-play-layout">
         <section className="ludo-board-panel" aria-label={pick('Ludo game board', 'লুডু বোর্ড')}>
           <div className="ludo-board-frame">
-            <svg className="ludo-board-svg" viewBox="0 0 15 15" role="group" aria-label={pick('Four-house Ludo board. Select a highlighted token to move.', 'চার ঘরের লুডু বোর্ড। চাল দিতে উজ্জ্বল গুটি বেছে নিন।')}>
+            <svg className={`ludo-board-svg ${board.variant === 'six-player' ? 'is-six-player' : ''}`} viewBox={`0 0 ${board.size} ${board.size}`} role="group" aria-label={pick(board.variant === 'six-player' ? 'Six-house Ludo board. Select a highlighted token to move.' : 'Four-house Ludo board. Select a highlighted token to move.', board.variant === 'six-player' ? 'ছয় ঘরের লুডু বোর্ড। চাল দিতে উজ্জ্বল গুটি বেছে নিন।' : 'চার ঘরের লুডু বোর্ড। চাল দিতে উজ্জ্বল গুটি বেছে নিন।')}>
               <defs>
                 <linearGradient id="ludo-board-surface" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFFDF6" /><stop offset="1" stopColor="#EAE5D9" /></linearGradient>
                 <linearGradient id="ludo-token-red" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FF9A91" /><stop offset=".5" stopColor="#E4474F" /><stop offset="1" stopColor="#A92835" /></linearGradient>
                 <linearGradient id="ludo-token-green" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#83E8BB" /><stop offset=".5" stopColor="#168E69" /><stop offset="1" stopColor="#086146" /></linearGradient>
                 <linearGradient id="ludo-token-yellow" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFF0A8" /><stop offset=".5" stopColor="#E6AD2F" /><stop offset="1" stopColor="#A97912" /></linearGradient>
                 <linearGradient id="ludo-token-blue" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#A8D2FF" /><stop offset=".5" stopColor="#3978D4" /><stop offset="1" stopColor="#204E9D" /></linearGradient>
+                <linearGradient id="ludo-token-orange" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFC38A" /><stop offset=".5" stopColor="#E77736" /><stop offset="1" stopColor="#A84C1A" /></linearGradient>
+                <linearGradient id="ludo-token-purple" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#C6A7FF" /><stop offset=".5" stopColor="#8658C9" /><stop offset="1" stopColor="#57359A" /></linearGradient>
                 <filter id="ludo-token-shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0.03" dy="0.08" stdDeviation="0.07" floodColor="#14211D" floodOpacity=".35" /></filter>
               </defs>
-              <rect x="0" y="0" width="15" height="15" rx=".2" fill="url(#ludo-board-surface)" />
-
-              {OUTER_LOOP.map(([row, col], index) => {
+              <rect x="0" y="0" width={board.size} height={board.size} rx=".35" fill="url(#ludo-board-surface)" />
+              {board.outerLoop.map(([row, col], index) => {
                 const safe = safeSquares.includes(index);
-                const startColor = HOUSE_ORDER.find((color) => START_OFFSET[color] === index);
+                const startColor = HOUSE_ORDER.find((color) => board.startOffset[color] === index);
+                const size = board.cellSize;
+                const x = col + (1 - size) / 2;
+                const y = row + (1 - size) / 2;
                 return (
                   <g key={`track-${index}`}>
-                    <rect className="ludo-track-cell" x={col} y={row} width="1" height="1" fill={startColor ? HOUSE_STYLE[startColor].fill : safe ? '#E7DDBF' : '#FFFEFA'} />
-                    {safe && <text className="ludo-safe-star" x={col + .5} y={row + .68} textAnchor="middle" aria-hidden="true">★</text>}
-                    {startColor && <circle cx={col + .5} cy={row + .5} r=".1" fill="#fff" opacity=".95" />}
+                    <rect className="ludo-track-cell" x={x} y={y} width={size} height={size} rx={board.variant === 'six-player' ? .08 : 0} fill={startColor ? HOUSE_STYLE[startColor].fill : safe ? '#E7DDBF' : '#FFFEFA'} />
+                    {safe && <text className="ludo-safe-star" x={col + .5} y={row + .65} textAnchor="middle" aria-hidden="true">★</text>}
+                    {startColor && <circle cx={col + .5} cy={row + .5} r={board.variant === 'six-player' ? .09 : .1} fill="#fff" opacity=".95" />}
                   </g>
                 );
               })}
 
-              {(Object.keys(HOME_PATHS) as HouseColor[]).map((color) => HOME_PATHS[color].map(([row, col], index) => (
-                <rect className="ludo-home-cell" key={`home-${color}-${index}`} x={col} y={row} width="1" height="1" fill={HOUSE_STYLE[color].fill} />
+              {HOUSE_ORDER.filter((color) => board.homePaths[color]?.length).map((color) => board.homePaths[color]!.map(([row, col], index) => (
+                <rect className="ludo-home-cell" key={`home-${color}-${index}`} x={col + (1 - board.cellSize) / 2} y={row + (1 - board.cellSize) / 2} width={board.cellSize} height={board.cellSize} fill={HOUSE_STYLE[color].fill} />
               )))}
 
-              {HOUSE_ORDER.map((color) => {
-                const [x, y] = color === 'red' ? [0, 0] : color === 'green' ? [9, 0] : color === 'yellow' ? [9, 9] : [0, 9];
+              {HOUSE_ORDER.filter((color) => board.yardZones[color]).map((color) => {
+                const zone = board.yardZones[color]!;
                 return (
                   <g key={`yard-${color}`}>
-                    <rect x={x} y={y} width="6" height="6" rx=".18" fill={HOUSE_STYLE[color].fill} />
-                    <rect className="ludo-yard-inner" x={x + .55} y={y + .55} width="4.9" height="4.9" rx=".42" />
-                    {YARD_SLOTS[color].map(([row, col], index) => <circle key={`pad-${color}-${index}`} cx={col + .5} cy={row + .5} r=".43" fill={HOUSE_STYLE[color].fill} fillOpacity=".18" stroke={HOUSE_STYLE[color].fill} strokeWidth=".055" />)}
+                    <rect x={zone.x} y={zone.y} width={zone.width} height={zone.height} rx={board.variant === 'six-player' ? .24 : .18} fill={HOUSE_STYLE[color].fill} />
+                    <rect className="ludo-yard-inner" x={zone.x + zone.width * .1} y={zone.y + zone.height * .1} width={zone.width * .8} height={zone.height * .8} rx={board.variant === 'six-player' ? .2 : .42} />
+                    {board.yardSlots[color]?.map(([row, col], index) => <circle key={`pad-${color}-${index}`} cx={col + .5} cy={row + .5} r={board.variant === 'six-player' ? .32 : .43} fill={HOUSE_STYLE[color].fill} fillOpacity=".18" stroke={HOUSE_STYLE[color].fill} strokeWidth=".055" />)}
                   </g>
                 );
               })}
 
-              <polygon points="6,6 7.5,7.5 6,9" fill={HOUSE_STYLE.red.fill} />
-              <polygon points="6,6 9,6 7.5,7.5" fill={HOUSE_STYLE.green.fill} />
-              <polygon points="9,6 9,9 7.5,7.5" fill={HOUSE_STYLE.yellow.fill} />
-              <polygon points="6,9 9,9 7.5,7.5" fill={HOUSE_STYLE.blue.fill} />
-              <circle cx="7.5" cy="7.5" r=".12" fill="#FFF7E7" stroke="#fff" strokeWidth=".04" />
+              {board.variant === 'classic' ? <>
+                <polygon points="6,6 7.5,7.5 6,9" fill={HOUSE_STYLE.red.fill} />
+                <polygon points="6,6 9,6 7.5,7.5" fill={HOUSE_STYLE.green.fill} />
+                <polygon points="9,6 9,9 7.5,7.5" fill={HOUSE_STYLE.yellow.fill} />
+                <polygon points="6,9 9,9 7.5,7.5" fill={HOUSE_STYLE.blue.fill} />
+                <circle cx="7.5" cy="7.5" r=".12" fill="#FFF7E7" stroke="#fff" strokeWidth=".04" />
+              </> : <>
+                {HOUSE_ORDER.map((color, index) => {
+                  const startAngle = (Math.PI * 2 * index) / 6 - Math.PI / 2 - Math.PI / 6;
+                  const endAngle = startAngle + Math.PI / 3;
+                  const points = `11,11 ${11 + Math.cos(startAngle) * 1.38},${11 + Math.sin(startAngle) * 1.38} ${11 + Math.cos(endAngle) * 1.38},${11 + Math.sin(endAngle) * 1.38}`;
+                  return <polygon key={`goal-${color}`} points={points} fill={HOUSE_STYLE[color].fill} />;
+                })}
+                <circle cx="11" cy="11" r=".15" fill="#FFF7E7" stroke="#fff" strokeWidth=".05" />
+              </>}
 
               {tokenItems.map((token) => {
                 const style = HOUSE_STYLE[token.color];
                 const cx = token.col + .5;
                 const cy = token.row + .5;
                 const tokenKey = `${token.color}-${token.index}`;
-                const path = tokenMovePath(token.color, token.previousProgress, token.progress, token.index).map(([row, col]) => ({ x: col + .5, y: row + .5 }));
-                const xFrames = path.map((point) => point.x + token.col - (tokenBoardPoint(token.color, token.progress, token.index)[1]));
-                const yFrames = path.map((point) => point.y + token.row - (tokenBoardPoint(token.color, token.progress, token.index)[0]));
                 const tokenId = `${token.color}-${token.index}`;
+                const plan = movementPlanMap[tokenId];
+                const pathPoints = plan?.points.map((point) => ({ ...point })) || [];
+                if (pathPoints.length) pathPoints[pathPoints.length - 1] = { x: cx, y: cy };
+                const xFrames = pathPoints.map((point) => point.x);
+                const yFrames = pathPoints.map((point) => point.y);
+                const times = pathPoints.map((_, index) => pathPoints.length <= 1 ? 1 : index / (pathPoints.length - 1));
+                const durationSeconds = (plan?.durationMs || 0) / 1000;
                 const interactive = token.playable && !isReconnecting && !movePending && !moving;
                 const selected = selectedToken === tokenId;
                 const targetSize = token.playable ? .48 : token.radius;
@@ -451,38 +430,31 @@ export const LudoArena: React.FC<Props> = ({ publicState, privateState, players,
                   >
                     <circle className="ludo-token-hit-area" cx={cx} cy={cy} r={interactive ? token.hitRadius : 0} />
                     {(interactive || selected) && <circle className="ludo-token-select-ring" cx={cx} cy={cy} r={targetSize} />}
-                    <motion.circle
-                      className="ludo-token-shadow"
-                      cx={cx} cy={cy} r={token.radius + .03}
-                      animate={{ cx: xFrames, cy: yFrames }}
-                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
-                    />
-                    <motion.circle
-                      className="ludo-token-piece"
-                      cx={cx} cy={cy} r={token.radius}
-                      fill={`url(#ludo-token-${token.color})`}
-                      stroke="#FFFDF5" strokeWidth={token.radius > .25 ? .075 : .045}
-                      animate={{ cx: xFrames, cy: yFrames }}
-                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
-                      style={{ filter: 'url(#ludo-token-shadow)' }}
-                    />
-                    <motion.circle
-                      className="ludo-token-gloss"
-                      cx={cx - token.radius * .22} cy={cy - token.radius * .25} r={Math.max(.035, token.radius * .2)}
-                      animate={{ cx: xFrames.map((x) => x - token.radius * .22), cy: yFrames.map((y) => y - token.radius * .25) }}
-                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
-                    />
-                    <motion.text
-                      className="ludo-token-number"
-                      x={cx} y={cy + token.radius * .34}
-                      animate={{ x: xFrames, y: yFrames.map((y) => y + token.radius * .34) }}
-                      transition={{ duration: reducedMotion ? 0 : Math.max(.12, (path.length - 1) * animationStepMs / 1000), ease: 'linear' }}
-                    >{token.index + 1}</motion.text>
+                    <motion.g
+                      initial={false}
+                      animate={plan ? { x: xFrames, y: yFrames } : { x: cx, y: cy }}
+                      transition={plan ? {
+                        x: { duration: durationSeconds, delay: plan.delayMs / 1000, times, ease: pathPoints.length > 2 ? Array(pathPoints.length - 1).fill([0.22, 0.72, 0.3, 1]) : [0.22, 0.72, 0.3, 1] },
+                        y: { duration: durationSeconds, delay: plan.delayMs / 1000, times, ease: pathPoints.length > 2 ? Array(pathPoints.length - 1).fill([0.22, 0.72, 0.3, 1]) : [0.22, 0.72, 0.3, 1] },
+                      } : { duration: 0 }}
+                    >
+                      <motion.circle className="ludo-token-shadow" cx="0" cy="0" r={token.radius + .03}
+                        animate={plan && !reducedMotion ? { cy: [0, -.08, 0] } : { cy: 0 }}
+                        transition={plan && !reducedMotion ? { duration: .14, delay: plan.delayMs / 1000 + durationSeconds - .12, times: [0, .55, 1], ease: 'easeOut' } : { duration: 0 }} />
+                      <motion.circle className="ludo-token-piece" cx="0" cy="0" r={token.radius}
+                        fill={`url(#ludo-token-${token.color})`} stroke="#FFFDF5" strokeWidth={token.radius > .25 ? .075 : .045}
+                        animate={plan && !reducedMotion ? { cy: [0, -.11, .02, 0], scale: [1, 1.05, .985, 1] } : { cy: 0, scale: 1 }}
+                        transition={plan && !reducedMotion ? { duration: .16, delay: plan.delayMs / 1000 + durationSeconds - .12, times: [0, .35, .72, 1], ease: 'easeOut' } : { duration: 0 }}
+                        style={{ filter: 'url(#ludo-token-shadow)', transformBox: 'fill-box', transformOrigin: 'center' }} />
+                      <circle className="ludo-token-gloss" cx={-token.radius * .22} cy={-token.radius * .25} r={Math.max(.035, token.radius * .2)} />
+                      <text className="ludo-token-number" x="0" y={token.radius * .34}>{token.index + 1}</text>
+                    </motion.g>
                   </g>
                 );
               })}
             </svg>
           </div>
+          <AnimatePresence>{captureToast && <motion.div className="ludo-capture-toast" role="status" initial={{ opacity: 0, y: 8, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: reducedMotion ? 0 : .18 }}>{pick('TOKEN CAPTURED!', 'গুটি কাটা হয়েছে!')}</motion.div>}</AnimatePresence>
           <div className="ludo-board-legend"><span><Shield aria-hidden="true" />{pick('Star squares are safe', 'স্টার ঘর নিরাপদ')}</span><span>{pick('Tap a glowing piece to move', 'চাল দিতে উজ্জ্বল গুটিতে ট্যাপ করুন')}</span></div>
         </section>
 

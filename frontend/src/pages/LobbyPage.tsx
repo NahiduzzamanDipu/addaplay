@@ -36,6 +36,23 @@ const LobbyInner: React.FC = () => {
       : room.selected_game === 'killer_killer'
       ? Math.max(baseMinPlayers, killerCountSetting * 2 + 2)
       : baseMinPlayers;
+  const ludoSeatColors = players.length > 4
+    ? ['red', 'orange', 'yellow', 'green', 'blue', 'purple']
+    : players.length === 2
+      ? ['red', 'yellow']
+      : players.length === 3
+        ? ['red', 'green', 'yellow']
+        : players.length === 4 && settings.game_mode === 'team'
+          ? ['red', 'red', 'blue', 'blue']
+          : ['red', 'green', 'yellow', 'blue'];
+  const ludoHouseStyle: Record<string, { en: string; bn: string; color: string }> = {
+    red: { en: 'Red', bn: 'লাল', color: '#E4474F' },
+    green: { en: 'Green', bn: 'সবুজ', color: '#168E69' },
+    yellow: { en: 'Yellow', bn: 'হলুদ', color: '#E6AD2F' },
+    blue: { en: 'Blue', bn: 'নীল', color: '#3978D4' },
+    orange: { en: 'Orange', bn: 'কমলা', color: '#E77736' },
+    purple: { en: 'Purple', bn: 'বেগুনি', color: '#8658C9' },
+  };
   const canStart = players.length >= minPlayers;
   const joinUrl = `${window.location.origin}/join-room?code=${room.code}`;
 
@@ -138,7 +155,7 @@ const LobbyInner: React.FC = () => {
           </div>
 
           <div className="space-y-1.5 sm:space-y-2 max-h-[420px] overflow-y-auto pr-1">
-            {players.map((p) => (
+            {players.map((p, seatIndex) => (
               <div
                 key={p.id}
                 className={`flex items-center justify-between gap-2.5 rounded-xl sm:rounded-2xl border px-3 py-2 transition-all ${
@@ -175,6 +192,12 @@ const LobbyInner: React.FC = () => {
                         </span>
                       )}
                     </div>
+                    {room.selected_game === 'ludo' && ludoHouseStyle[ludoSeatColors[seatIndex]] && (
+                      <div className="mt-0.5 flex items-center gap-1 text-[9px] font-bold text-[var(--text-secondary)]">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ludoHouseStyle[ludoSeatColors[seatIndex]].color }} />
+                        {pick(`${ludoHouseStyle[ludoSeatColors[seatIndex]].en} house`, `${ludoHouseStyle[ludoSeatColors[seatIndex]].bn} ঘর`)}
+                      </div>
+                    )}
                     {p.score > 0 && (
                       <div className="text-[10px] font-semibold text-amber-400">
                         {p.score} pts
@@ -395,8 +418,11 @@ const LobbyInner: React.FC = () => {
                   >
                     <option value="classic">{pick('Classic · 2–4 players', 'ক্লাসিক · ২–৪ জন')}</option>
                     <option value="team" disabled={players.length !== 4}>{pick('Two teams · 2 players each', 'দুই দল · প্রতি দলে ২ জন')}</option>
+                    <option value="six-player" disabled={players.length < 5 || players.length > 6}>{pick('Extended six-house · 5–6 players', 'বর্ধিত ছয় ঘর · ৫–৬ জন')}</option>
                   </select>
-                  {players.length !== 4 && <p className="mt-1 text-[10px] text-[var(--text-secondary)]">{pick('Team mode unlocks with exactly 4 players.', 'ঠিক ৪ জন হলে টিম মোড চালু হবে।')}</p>}
+                  {players.length > 4
+                    ? <p className="mt-1 text-[10px] text-[var(--text-secondary)]">{pick('The six-house hex board is active for 5–6 players.', '৫–৬ জনের জন্য ছয় ঘরের ষড়ভুজ বোর্ড চালু।')}</p>
+                    : players.length !== 4 && <p className="mt-1 text-[10px] text-[var(--text-secondary)]">{pick('Team mode unlocks with exactly 4 players. The six-house board unlocks at 5.', 'ঠিক ৪ জন হলে টিম মোড, আর ৫ জন হলে ছয় ঘরের বোর্ড চালু হবে।')}</p>}
                 </div>
                 <div>
                   <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">

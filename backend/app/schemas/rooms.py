@@ -9,6 +9,7 @@ from app.schemas.packs import clean_text
 
 ROOM_CODE_RE = re.compile(r"^[A-Z0-9]{6}$")
 MAX_ROOM_PLAYERS = 25
+MAX_LUDO_PLAYERS = 6
 VALID_AVATAR_IDS = {
     "tiger",
     "rickshaw",

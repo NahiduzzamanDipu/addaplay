@@ -49,6 +49,7 @@
 .ludo-status-copy small { overflow: hidden; color: var(--ludo-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .ludo-score-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 16px; }
+.ludo-arena[data-board-variant="six-player"] .ludo-score-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ludo-house-card { min-width: 0; padding: 11px 12px 10px; border: 1px solid var(--ludo-line); border-radius: 15px; background: #fffefa; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .ludo-house-card.is-active { border-color: #d9b589; box-shadow: 0 0 0 2px #e8cdaa44, 0 7px 18px #6d573110; transform: translateY(-1px); }
 .ludo-house-topline { justify-content: space-between; gap: 5px; }
@@ -65,6 +66,8 @@
 
 .ludo-play-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 310px); align-items: start; gap: 16px; }
 .ludo-board-panel { min-width: 0; padding: clamp(8px, 1.5vw, 17px); border: 1px solid #e6e1d5; border-radius: 23px; background: linear-gradient(145deg, #faf8f1, #efede4); box-shadow: 0 14px 36px #3340390c, inset 0 1px #fff; }
+.ludo-arena[data-board-variant="six-player"] .ludo-board-panel { position: relative; }
+.ludo-capture-toast { position: absolute; z-index: 2; top: 18px; left: 50%; padding: 8px 13px; border: 1px solid #f2c67e; border-radius: 999px; color: #5b321c; background: linear-gradient(120deg, #ffe8a9, #ffc576); box-shadow: 0 8px 20px #8d4d2529; font-size: 11px; font-weight: 900; letter-spacing: .07em; transform: translateX(-50%); white-space: nowrap; }
 .ludo-board-frame { width: min(100%, 760px); margin-inline: auto; padding: clamp(6px, 1.2vw, 12px); border: 1px solid #d8d2c4; border-radius: 17px; background: #e4dfd2; box-shadow: 0 9px 22px #39423b1a, inset 0 1px #fff; }
 .ludo-board-svg { display: block; width: 100%; height: auto; overflow: visible; border: 1px solid #d8d2c4; border-radius: 5px; background: var(--ludo-paper); touch-action: manipulation; }
 .ludo-track-cell, .ludo-home-cell { stroke: #d9d6cc; stroke-width: .035; }
@@ -149,6 +152,7 @@
   .ludo-status-copy small { font-size: 10px; }
   .ludo-status-banner .timer-pill { flex: 0 0 auto; }
   .ludo-score-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
+  .ludo-arena[data-board-variant="six-player"] .ludo-score-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ludo-house-card { padding: 8px 9px; border-radius: 12px; }
   .ludo-house-name { font-size: 11px; }
   .ludo-house-members { margin-top: 3px; font-size: 9px; }

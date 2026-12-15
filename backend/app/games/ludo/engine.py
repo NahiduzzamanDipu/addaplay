@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import secrets
+import uuid
 from typing import Any
 
 from app.games.base import (
@@ -16,15 +17,19 @@ from app.games.registry import CATALOG_METADATA
 
 RNG = secrets.SystemRandom()
 
-HOUSE_ORDER = ("red", "green", "yellow", "blue")
-START_OFFSET = {"red": 0, "green": 13, "yellow": 26, "blue": 39}
+CLASSIC_HOUSE_ORDER = ("red", "green", "yellow", "blue")
+SIX_HOUSE_ORDER = ("red", "orange", "yellow", "green", "blue", "purple")
+CLASSIC_START_OFFSET = {"red": 0, "green": 13, "yellow": 26, "blue": 39}
+SIX_START_OFFSET = {color: index * 10 for index, color in enumerate(SIX_HOUSE_ORDER)}
 SAFE_GLOBAL_SQUARES = frozenset({0, 8, 13, 21, 26, 34, 39, 47})
-SAFE_START_SQUARES = frozenset(START_OFFSET.values())
+SAFE_START_SQUARES = frozenset(CLASSIC_START_OFFSET.values())
 HOUSE_LABELS = {
     "red": ("Red House", "লাল দল"),
     "green": ("Green House", "সবুজ দল"),
     "yellow": ("Yellow House", "হলুদ দল"),
     "blue": ("Blue House", "নীল দল"),
+    "orange": ("Orange House", "কমলা দল"),
+    "purple": ("Purple House", "বেগুনি দল"),
 }
 FINISH_PROGRESS = 56
 
@@ -33,18 +38,18 @@ def _new_token() -> str:
     return secrets.token_hex(6)
 
 
-def _global_square(color: str, progress: int) -> int | None:
-    if 0 <= progress <= 50:
-        return (START_OFFSET[color] + progress) % 52
+def _global_square(state: dict[str, Any], color: str, progress: int) -> int | None:
+    if 0 <= progress <= int(state["track_length"]) - 2:
+        return (state["start_offsets"][color] + progress) % int(state["track_length"])
     return None
 
 
-def _movable_tokens(tokens: list[int], dice: int) -> list[int]:
+def _movable_tokens(tokens: list[int], dice: int, finish_progress: int) -> list[int]:
     movable: list[int] = []
     for idx, prog in enumerate(tokens):
         if prog == -1 and dice == 6:
             movable.append(idx)
-        elif 0 <= prog < FINISH_PROGRESS and prog + dice <= FINISH_PROGRESS:
+        elif 0 <= prog < finish_progress and prog + dice <= finish_progress:
             movable.append(idx)
     return movable
 
@@ -81,7 +86,7 @@ class LudoEngine(BaseGameEngine):
         if turn_seconds != 0:
             turn_seconds = max(15, min(60, turn_seconds))
         requested_mode = str(base.get("game_mode", "classic"))
-        game_mode = "party" if player_count > 4 else (
+        game_mode = "six-player" if player_count > 4 else (
             "team" if requested_mode == "team" and player_count == 4 else "classic"
         )
         safe_zone_mode = str(base.get("safe_zone_mode", "classic"))
@@ -108,24 +113,29 @@ class LudoEngine(BaseGameEngine):
         settings: dict[str, Any],
         content: dict[str, Any],
     ) -> EngineTransition:
-        validated = self.validate_settings(settings, len(players))
+        if len(players) < self.meta.min_players or len(players) > self.meta.max_players:
+            raise GameError("INVALID_PLAYER_COUNT", f"Ludo requires 2–{self.meta.max_players} unique players.", f"লুডুতে ২–{self.meta.max_players} জন আলাদা খেলোয়াড় প্রয়োজন।")
         pids = [p.id for p in players]
-        shuffled = list(pids)
-        RNG.shuffle(shuffled)
+        if len(set(pids)) != len(pids):
+            raise GameError("DUPLICATE_PLAYER_ID", "Player IDs must be unique.", "প্রত্যেক খেলোয়াড়ের পরিচয় আলাদা হতে হবে।")
+        validated = self.validate_settings(settings, len(players))
+        player_order = list(pids)
 
-        if len(shuffled) == 2:
+        if len(player_order) > 4:
+            active_houses = list(SIX_HOUSE_ORDER[:len(player_order)])
+        elif len(player_order) == 2:
             active_houses = ["red", "yellow"]
-        elif len(shuffled) == 3:
+        elif len(player_order) == 3:
             active_houses = ["red", "green", "yellow"]
         elif validated["game_mode"] == "team":
             # Four players form two shared-token teams: Red and Blue.
             active_houses = ["red", "blue"]
         else:
-            active_houses = list(HOUSE_ORDER)
+            active_houses = list(CLASSIC_HOUSE_ORDER)
 
         houses: dict[str, list[str]] = {c: [] for c in active_houses}
         player_house: dict[str, str] = {}
-        for idx, pid in enumerate(shuffled):
+        for idx, pid in enumerate(player_order):
             color = active_houses[idx // 2] if validated["game_mode"] == "team" else active_houses[idx % len(active_houses)]
             houses[color].append(pid)
             player_house[pid] = color
@@ -138,11 +148,25 @@ class LudoEngine(BaseGameEngine):
         first_house = active_houses[0]
         first_player = houses[first_house][0]
 
+        board_variant = "six-player" if len(player_order) > 4 else "classic"
+        track_length = 60 if board_variant == "six-player" else 52
+        finish_progress = track_length + (8 if board_variant == "six-player" else 4)
+        start_offsets = SIX_START_OFFSET if board_variant == "six-player" else CLASSIC_START_OFFSET
+        start_squares = frozenset(start_offsets.values())
+        safe_squares = (
+            frozenset({(start + offset) % track_length for start in start_squares for offset in (0, 5)})
+            if board_variant == "six-player"
+            else SAFE_GLOBAL_SQUARES
+        )
         state: dict[str, Any] = {
             "phase": "PLAYING",
             "step": "ROLL",  # ROLL | MOVE
             "settings": validated,
-            "is_team_mode": validated["game_mode"] in ("team", "party"),
+            "is_team_mode": validated["game_mode"] == "team",
+            "board_variant": board_variant,
+            "track_length": track_length,
+            "finish_progress": finish_progress,
+            "start_offsets": dict(start_offsets),
             "active_houses": active_houses,
             "houses": houses,
             "player_house": player_house,
@@ -152,12 +176,13 @@ class LudoEngine(BaseGameEngine):
             "current_player_id": first_player,
             "tokens": tokens,
             "safe_global_squares": sorted(
-                SAFE_GLOBAL_SQUARES
+                safe_squares
                 if validated["safe_zone_mode"] == "classic"
-                else SAFE_START_SQUARES
+                else start_squares
             ),
             "recent_action_ids": [],
             "last_dice": None,
+            "last_movement": None,
             "movable_indices": [],
             "consecutive_sixes": 0,
             "turns_played": 0,
@@ -286,7 +311,7 @@ class LudoEngine(BaseGameEngine):
         self, state: dict[str, Any], players: dict[str, RoomPlayer]
     ) -> dict[str, Any]:
         finished_counts = {
-            c: sum(1 for prog in toks if prog == FINISH_PROGRESS)
+            c: sum(1 for prog in toks if prog == state["finish_progress"])
             for c, toks in state["tokens"].items()
         }
         return {
@@ -294,6 +319,9 @@ class LudoEngine(BaseGameEngine):
             "phase": state["phase"],
             "step": state["step"],
             "is_team_mode": state["is_team_mode"],
+            "board_variant": state["board_variant"],
+            "track_length": state["track_length"],
+            "finish_progress": state["finish_progress"],
             "active_houses": list(state["active_houses"]),
             "houses": {c: list(mems) for c, mems in state["houses"].items()},
             "current_house": state["current_house"],
@@ -303,6 +331,7 @@ class LudoEngine(BaseGameEngine):
             "finished_counts": finished_counts,
             "tokens_to_win": state["settings"]["tokens_to_win"],
             "last_dice": state["last_dice"],
+            "last_movement": state.get("last_movement"),
             "movable_indices": list(state["movable_indices"]),
             "house_scores": dict(state["house_scores"]),
             "last_action_en": state["last_action_en"],
@@ -334,7 +363,7 @@ class LudoEngine(BaseGameEngine):
             winner_house = max(
                 state["tokens"].keys(),
                 key=lambda c: (
-                    sum(1 for p in state["tokens"][c] if p == FINISH_PROGRESS),
+                    sum(1 for p in state["tokens"][c] if p == state["finish_progress"]),
                     sum(max(0, p) for p in state["tokens"][c]),
                 ),
             )
@@ -345,7 +374,7 @@ class LudoEngine(BaseGameEngine):
             h = state["player_house"].get(p.id, "red")
             won = h == winner_house
             h_en, h_bn = HOUSE_LABELS.get(h, ("Red House", "লাল দল"))
-            finished = sum(1 for prog in state["tokens"].get(h, []) if prog == FINISH_PROGRESS)
+            finished = sum(1 for prog in state["tokens"].get(h, []) if prog == state["finish_progress"])
             caps = state["captures_by_player"].get(p.id, 0)
             pts = (150 if won else 40) + finished * 25 + caps * 30
             scores.append(
@@ -399,7 +428,7 @@ class LudoEngine(BaseGameEngine):
         else:
             state["consecutive_sixes"] = 0
 
-        movable = _movable_tokens(state["tokens"][house], dice)
+        movable = _movable_tokens(state["tokens"][house], dice, state["finish_progress"])
         if not movable:
             state["movable_indices"] = []
             state["last_action_en"] = f"{nick} rolled {dice}—no legal move available."
@@ -427,23 +456,24 @@ class LudoEngine(BaseGameEngine):
         dice = int(state["last_dice"] or 1)
         cur_prog = state["tokens"][house][token_index]
         new_prog = 0 if cur_prog == -1 else cur_prog + dice
+        previous_tokens = {color: list(progresses) for color, progresses in state["tokens"].items()}
         state["tokens"][house][token_index] = new_prog
         state["step"] = "ROLL"
         state["movable_indices"] = []
 
         events: list[EngineEvent] = []
         captured_any = False
-        reached_home = new_prog == FINISH_PROGRESS
+        reached_home = new_prog == state["finish_progress"]
 
         # Capture check on shared outer track
-        g_sq = _global_square(house, new_prog)
+        g_sq = _global_square(state, house, new_prog)
         safe_squares = set(state["safe_global_squares"])
         if g_sq is not None and g_sq not in safe_squares:
             for other_house, other_tokens in state["tokens"].items():
                 if other_house == house:
                     continue
                 for oi, o_prog in enumerate(other_tokens):
-                    if _global_square(other_house, o_prog) == g_sq:
+                    if _global_square(state, other_house, o_prog) == g_sq:
                         other_tokens[oi] = -1
                         captured_any = True
                         state["house_scores"][house] = state["house_scores"].get(house, 0) + 30
@@ -459,6 +489,40 @@ class LudoEngine(BaseGameEngine):
                             )
                         )
 
+        movement_items = []
+        captured_items = []
+        for moved_house, moved_tokens in state["tokens"].items():
+            for moved_index, destination in enumerate(moved_tokens):
+                origin = previous_tokens[moved_house][moved_index]
+                if origin == destination:
+                    continue
+                progress_path = (
+                    [-1, 0] if origin < 0 and destination == 0
+                    else [origin, *range(origin + 1, destination + 1)] if destination > origin
+                    else [origin, destination]
+                )
+                item = {
+                    "token_id": f"{moved_house}:{moved_index}",
+                    "player_id": state["houses"].get(moved_house, [acting_id])[0],
+                    "house": moved_house,
+                    "token_index": moved_index,
+                    "from_progress": origin,
+                    "to_progress": destination,
+                    "progress_path": progress_path,
+                    "steps": max(1, len(progress_path) - 1),
+                }
+                (captured_items if destination == -1 and origin >= 0 else movement_items).append(item)
+        state["last_movement"] = {
+            "event_id": uuid.uuid4().hex,
+            "player_id": acting_id,
+            "house": house,
+            "token_index": token_index,
+            "variant": state["board_variant"],
+            "track_length": state["track_length"],
+            "moves": movement_items + captured_items,
+            "captures": [item["token_id"] for item in captured_items],
+        }
+
         if reached_home:
             state["house_scores"][house] = state["house_scores"].get(house, 0) + 50
             events.append(
@@ -470,7 +534,7 @@ class LudoEngine(BaseGameEngine):
             )
 
         # Check victory
-        finished_count = sum(1 for p in state["tokens"][house] if p == FINISH_PROGRESS)
+        finished_count = sum(1 for p in state["tokens"][house] if p == state["finish_progress"])
         if finished_count >= int(state["settings"]["tokens_to_win"]):
             state["phase"] = "FINISHED"
             state["winner_house"] = house

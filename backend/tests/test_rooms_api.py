@@ -141,11 +141,54 @@ async def test_two_players_joining_last_seat_simultaneously(app):
             assert failed.json()["detail"]["code"] == "ROOM_FULL"
 
 
+async def test_ludo_rejects_the_seventh_simultaneous_join(app):
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            created = await ac.post(
+                "/api/v1/rooms",
+                json={"nickname": "LudoHost", "max_players": 6, "privacy": "private", "selected_game": "ludo"},
+            )
+            code = created.json()["room_code"]
+            for index in range(2, 6):
+                joined = await ac.post(f"/api/v1/rooms/{code}/join", json={"nickname": f"Ludo{index}"})
+                assert joined.status_code == 200
+
+            res1, res2 = await asyncio.gather(
+                ac.post(f"/api/v1/rooms/{code}/join", json={"nickname": "LudoFive"}),
+                ac.post(f"/api/v1/rooms/{code}/join", json={"nickname": "LudoSix"}),
+            )
+            assert sorted([res1.status_code, res2.status_code]) == [200, 409]
+            inspect = await ac.get(f"/api/v1/rooms/{code}")
+            assert inspect.json()["room"]["player_count"] == 6
+            assert inspect.json()["room"]["max_players"] == 6
+
+
 def test_room_supports_25_players_with_unique_avatars_and_rejects_26th(client):
-    # All catalog games advertise max_players == 25
+    # Ludo has its own six-seat cap; the other large-room games retain 25 seats.
     catalog = client.get("/api/v1/games").json()["games"]
     assert len(catalog) == 13
-    assert all(g["max_players"] == 25 for g in catalog)
+    assert all(g["max_players"] == (6 if g["id"] == "ludo" else 25) for g in catalog)
+
+    ludo_too_big = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "LudoHost", "max_players": 7, "privacy": "private", "selected_game": "ludo"},
+    )
+    assert ludo_too_big.status_code == 422
+    assert ludo_too_big.json()["detail"]["code"] == "INVALID_PLAYER_LIMIT"
+
+    ludo_room = client.post(
+        "/api/v1/rooms",
+        json={"nickname": "LudoHost", "max_players": 6, "privacy": "private", "selected_game": "ludo"},
+    )
+    assert ludo_room.status_code == 201
+    ludo_code = ludo_room.json()["room_code"]
+    for idx in range(2, 7):
+        assert client.post(f"/api/v1/rooms/{ludo_code}/join", json={"nickname": f"Ludo{idx}"}).status_code == 200
+    full_ludo = client.post(f"/api/v1/rooms/{ludo_code}/join", json={"nickname": "LudoSeven"})
+    assert full_ludo.status_code == 409
+    assert full_ludo.json()["detail"]["code"] == "ROOM_FULL"
+    assert full_ludo.json()["detail"]["message_en"] == "This Ludo room is full. Maximum 6 players allowed."
 
     # Creating room with >25 players rejected by schema
     too_big = client.post(
