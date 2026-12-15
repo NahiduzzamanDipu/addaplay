@@ -53,6 +53,8 @@ const GameArenaInner: React.FC = () => {
 
 export const GameArenaPage: React.FC = () => (
   <RoomLayout>
-    <GameArenaInner />
+    <div className="game-night-frame">
+      <GameArenaInner />
+    </div>
   </RoomLayout>
 );

@@ -21,7 +21,7 @@ export const HowToPlayPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-10 space-y-5 sm:space-y-8">
+      <div className="page-editorial mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-10 space-y-5 sm:space-y-8">
         <div className="text-center">
           <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('howItWorksTitle')}</h1>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 max-w-xl mx-auto">

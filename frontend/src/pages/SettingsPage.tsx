@@ -125,7 +125,7 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-10 space-y-5 sm:space-y-8">
+      <div className="page-editorial mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-10 space-y-5 sm:space-y-8">
         <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('settingsTitle')}</h1>
 
         {/* App Preferences */}

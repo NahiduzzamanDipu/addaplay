@@ -160,7 +160,7 @@ export const JoinRoomPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-3.5 sm:px-4 py-5 sm:py-10">
+      <div className="page-editorial mx-auto max-w-4xl px-3.5 sm:px-4 py-5 sm:py-10">
         <div className="text-center mb-5 sm:mb-7">
           <h1 className="font-display text-2xl sm:text-4xl font-bold">{t('joinRoomTitle')}</h1>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">{t('joinRoomSub')}</p>

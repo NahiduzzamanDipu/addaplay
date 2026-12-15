@@ -48,29 +48,29 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="shell-header sticky top-0 z-40 border-b backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-3">
+        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-2 sm:gap-3 px-4 sm:px-7 py-3 sm:py-4">
           <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-            <div className="brand-mark flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-[12px] sm:rounded-[14px] group-hover:scale-105 transition-transform">
-              <Dices className="w-4 h-4 sm:w-5 sm:h-5" />
+            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-full group-hover:rotate-6 transition-transform">
+              <Dices className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-lg sm:text-xl font-bold leading-none tracking-tight truncate">
+              <div className="font-display text-lg sm:text-xl font-extrabold leading-none tracking-tight truncate">
                 {t('brand')}
               </div>
-              <div className="text-[10px] sm:text-[11px] font-medium text-[var(--text-secondary)] hidden sm:block">
+              <div className="text-[10px] sm:text-[11px] font-medium text-[var(--text-secondary)] hidden sm:block tracking-wide">
                 {t('brandTag')}
               </div>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {navItems.map((item) => {
               const active = isActive(item.to);
               return (
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`desktop-nav-link flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${active ? 'is-active' : ''}`}
+                  className={`desktop-nav-link flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors ${active ? 'is-active' : ''}`}
                 >
                   <item.icon className="w-4 h-4" />
                   {item.label}
@@ -78,6 +78,11 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
               );
             })}
           </nav>
+
+          <div className="hidden lg:flex items-center gap-2">
+            <Link to="/join-room" className="header-join-link">{t('navJoin')}</Link>
+            <Link to="/create-room" className="header-create-link"><Plus className="h-3.5 w-3.5" />{t('navCreate')}</Link>
+          </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             {lastSession && (
@@ -92,7 +97,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={toggleLanguage}
-              className="utility-button inline-flex items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold hover:border-violet-400/60 cursor-pointer"
+                className="utility-button inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold cursor-pointer"
               title="Switch English / বাংলা"
               aria-label="Toggle language"
             >
@@ -126,7 +131,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
 
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className="utility-button md:hidden inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl p-1.5 cursor-pointer"
+              className="utility-button lg:hidden inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl p-1.5 cursor-pointer"
               aria-label="Toggle menu"
               aria-expanded={menuOpen}
               aria-controls="mobile-navigation"
@@ -137,7 +142,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
         </div>
 
         {menuOpen && (
-          <nav id="mobile-navigation" aria-label={pick('Mobile navigation', 'মোবাইল নেভিগেশন')} className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 space-y-1.5">
+          <nav id="mobile-navigation" aria-label={pick('Mobile navigation', 'মোবাইল নেভিগেশন')} className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3 space-y-1.5">
             {navItems.map((item) => (
               <Link
                 key={item.to}
@@ -202,14 +207,14 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
       )}
 
       {!hideFooter && (
-        <footer className="mt-8 sm:mt-14 border-t border-[var(--border-subtle)] pt-6 pb-28 md:py-8">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-3.5 sm:px-4 text-center sm:flex-row sm:text-left">
+        <footer className="lounge-footer mt-12 sm:mt-20 border-t border-[var(--border-subtle)] pt-9 pb-28 md:pb-10">
+          <div className="mx-auto grid max-w-[1320px] gap-8 px-4 sm:px-7 md:grid-cols-[1fr_auto] md:items-end">
             <div>
-              <div className="font-display text-base sm:text-lg font-bold">{t('brand')} · আড্ডাপ্লে</div>
-              <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] mt-0.5">{t('footerNote')}</p>
+              <div className="font-display text-xl sm:text-2xl font-extrabold">{t('brand')} <span className="text-[var(--accent-primary)]">·</span> আড্ডাপ্লে</div>
+              <p className="mt-2 max-w-sm text-xs sm:text-sm text-[var(--text-secondary)]">{t('footerNote')}</p>
             </div>
             <div className="flex flex-col items-center sm:items-end gap-2.5">
-              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-1.5 text-[11px] sm:text-xs font-semibold text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-center justify-start md:justify-end gap-x-5 gap-y-2 text-xs font-semibold text-[var(--text-secondary)]">
                 <Link to="/games" className="hover:text-[var(--accent-primary)]">{t('navGames')}</Link>
                 <Link to="/create-room" className="hover:text-[var(--accent-primary)]">{t('navCreate')}</Link>
                 <Link to="/join-room" className="hover:text-[var(--accent-primary)]">{t('navJoin')}</Link>

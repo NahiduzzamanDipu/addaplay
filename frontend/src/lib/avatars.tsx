@@ -1,13 +1,6 @@
 import React from 'react';
 
-export interface AvatarSpec {
-  id: string;
-  label_en: string;
-  label_bn: string;
-  bg: string;
-  emoji: string;
-  ring: string;
-}
+export interface AvatarSpec { id: string; label_en: string; label_bn: string; bg: string; emoji: string; ring: string }
 
 export const AVATARS: AvatarSpec[] = [
   { id: 'tiger', label_en: 'Bengal Tiger', label_bn: 'বাঘ মামা', bg: 'from-amber-400 to-orange-600', emoji: '🐯', ring: 'ring-amber-400' },
@@ -32,196 +25,41 @@ export const AVATARS: AvatarSpec[] = [
   { id: 'penguin', label_en: 'Cool Dude', label_bn: 'কুল পেঙ্গুইন', bg: 'from-cyan-500 to-slate-700', emoji: '🐧', ring: 'ring-cyan-400' },
   { id: 'unicorn', label_en: 'Magic Star', label_bn: 'ম্যাজিক স্টার', bg: 'from-pink-400 to-purple-600', emoji: '🦄', ring: 'ring-pink-400' },
   { id: 'pizza', label_en: 'Midnight Snack', label_bn: 'রাতের নাস্তা', bg: 'from-orange-400 to-red-500', emoji: '🍕', ring: 'ring-orange-400' },
-  { id: 'sunflower', label_en: 'Surjomukhi', label_bn: 'সূর্যমুখী', bg: 'from-yellow-400 to-amber-600', emoji: '🌻', ring: 'ring-yellow-400' },
+  { id: 'sunflower', label_en: 'Surjomukhi', label_bn: 'সূর্যমুখি', bg: 'from-yellow-400 to-amber-600', emoji: '🌻', ring: 'ring-yellow-400' },
   { id: 'football', label_en: 'Goal King', label_bn: 'গোল মেশিন', bg: 'from-emerald-500 to-cyan-600', emoji: '⚽', ring: 'ring-emerald-400' },
   { id: 'butterfly', label_en: 'Projapoti', label_bn: 'প্রজাপতি', bg: 'from-blue-400 to-violet-600', emoji: '🦋', ring: 'ring-blue-400' },
 ];
 
-export function getAvatar(id: string): AvatarSpec {
-  return AVATARS.find((a) => a.id === id) || AVATARS[0];
-}
+export function getAvatar(id: string): AvatarSpec { return AVATARS.find((a) => a.id === id) || AVATARS[0]; }
 
-export const PlayerAvatar: React.FC<{
-  avatarId: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-  className?: string;
-  highlight?: boolean;
-}> = ({ avatarId, size = 'md', className = '', highlight = false }) => {
+export const PlayerAvatar: React.FC<{ avatarId: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; className?: string; highlight?: boolean }> = ({ avatarId, size = 'md', className = '', highlight = false }) => {
   const spec = getAvatar(avatarId);
-  const sizeClass = {
-    xs: 'w-7 h-7 text-sm',
-    sm: 'w-9 h-9 text-lg',
-    md: 'w-12 h-12 text-2xl',
-    lg: 'w-16 h-16 text-3xl',
-    xl: 'w-20 h-20 text-4xl',
-  }[size];
-
-  return (
-    <div
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${spec.bg} shadow-md select-none ${sizeClass} ${
-        highlight ? `ring-2 ${spec.ring} ring-offset-2 ring-offset-[#0B0719]` : ''
-      } ${className}`}
-      aria-hidden="true"
-    >
-      <span className="drop-shadow-sm">{spec.emoji}</span>
-    </div>
-  );
+  const sizeClass = { xs: 'w-7 h-7 text-sm', sm: 'w-9 h-9 text-lg', md: 'w-12 h-12 text-2xl', lg: 'w-16 h-16 text-3xl', xl: 'w-20 h-20 text-4xl' }[size];
+  return <div className={`relative inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${spec.bg} shadow-md select-none ${sizeClass} ${highlight ? `ring-2 ${spec.ring} ring-offset-2 ring-offset-[var(--bg-canvas)]` : ''} ${className}`} aria-hidden="true"><span>{spec.emoji}</span></div>;
 };
 
-export const GameArtwork: React.FC<{
-  gameId: string;
-  className?: string;
-}> = ({ gameId, className = 'w-full h-36' }) => {
-  switch (gameId) {
-    case 'guess_the_spy':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="spyBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#1E1B4B" />
-              <stop offset="0.55" stopColor="#7C2D12" />
-              <stop offset="1" stopColor="#991B1B" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#spyBg)" />
-          <circle cx="245" cy="72" r="52" stroke="#F59E0B" strokeOpacity="0.3" strokeWidth="2" strokeDasharray="6 6" />
-          <circle cx="245" cy="72" r="32" stroke="#F59E0B" strokeOpacity="0.55" strokeWidth="2" />
-          <rect x="26" y="26" width="128" height="88" rx="12" fill="#0F172A" fillOpacity="0.82" stroke="#F59E0B" strokeOpacity="0.55" />
-          <rect x="40" y="42" width="64" height="10" rx="5" fill="#F59E0B" />
-          <rect x="40" y="60" width="96" height="8" rx="4" fill="#E2E8F0" fillOpacity="0.45" />
-          <rect x="40" y="75" width="76" height="8" rx="4" fill="#E2E8F0" fillOpacity="0.35" />
-          <rect x="40" y="92" width="52" height="12" rx="6" fill="#EF4444" />
-          <circle cx="235" cy="64" r="24" fill="#1E293B" stroke="#FBBF24" strokeWidth="5" />
-          <line x1="252" y1="81" x2="276" y2="105" stroke="#FBBF24" strokeWidth="8" strokeLinecap="round" />
-          <circle cx="235" cy="64" r="9" fill="#EF4444" />
-          <circle cx="235" cy="64" r="3.5" fill="#FFF" />
-        </svg>
-      );
-    case 'ludo':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="ludoBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#1E1B4B" />
-              <stop offset="0.5" stopColor="#0F172A" />
-              <stop offset="1" stopColor="#172554" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#ludoBg)" />
-          <rect x="26" y="18" width="44" height="44" rx="10" fill="#EF4444" />
-          <rect x="82" y="18" width="44" height="44" rx="10" fill="#10B981" />
-          <rect x="26" y="76" width="44" height="44" rx="10" fill="#3B82F6" />
-          <rect x="82" y="76" width="44" height="44" rx="10" fill="#F59E0B" />
-          <circle cx="48" cy="40" r="10" fill="#FFF" fillOpacity="0.9" />
-          <circle cx="104" cy="40" r="10" fill="#FFF" fillOpacity="0.9" />
-          <circle cx="48" cy="98" r="10" fill="#FFF" fillOpacity="0.9" />
-          <circle cx="104" cy="98" r="10" fill="#FFF" fillOpacity="0.9" />
-          <rect x="190" y="34" width="76" height="76" rx="18" fill="#F8FAFC" stroke="#FBBF24" strokeWidth="4" />
-          <circle cx="212" cy="56" r="6" fill="#0F172A" />
-          <circle cx="244" cy="56" r="6" fill="#0F172A" />
-          <circle cx="228" cy="72" r="6" fill="#EF4444" />
-          <circle cx="212" cy="88" r="6" fill="#0F172A" />
-          <circle cx="244" cy="88" r="6" fill="#0F172A" />
-        </svg>
-      );
-    case 'killer_killer':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="killBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#450A0A" />
-              <stop offset="0.55" stopColor="#7F1D1D" />
-              <stop offset="1" stopColor="#3B0764" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#killBg)" />
-          <ellipse cx="104" cy="70" rx="46" ry="26" fill="#0F172A" stroke="#FB7185" strokeWidth="3.5" />
-          <circle cx="104" cy="70" r="14" fill="#F43F5E" />
-          <circle cx="104" cy="70" r="6" fill="#FFF" />
-          <path d="M180 72 Q216 46 252 72" stroke="#FDE047" strokeWidth="6" strokeLinecap="round" />
-          <circle cx="256" cy="50" r="5" fill="#FDE047" />
-          <circle cx="272" cy="64" r="3.5" fill="#FB7185" />
-        </svg>
-      );
-    case 'chor_police':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="chorBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#78350F" />
-              <stop offset="0.55" stopColor="#B45309" />
-              <stop offset="1" stopColor="#065F46" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#chorBg)" />
-          <rect x="28" y="30" width="96" height="82" rx="14" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="3" />
-          <path d="M52 78L60 54L76 68L92 52L100 78H52Z" fill="#D97706" />
-          <rect x="52" y="82" width="48" height="8" rx="4" fill="#92400E" />
-          <rect x="194" y="28" width="96" height="82" rx="14" fill="#0F172A" fillOpacity="0.82" stroke="#38BDF8" strokeWidth="3" />
-          <circle cx="242" cy="64" r="20" fill="#2563EB" stroke="#93C5FD" strokeWidth="3" />
-          <text x="242" y="72" textAnchor="middle" fill="#FFF" fontSize="22">👮</text>
-        </svg>
-      );
-    case 'truth_or_dare':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="todBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#9D174D" />
-              <stop offset="0.55" stopColor="#E11D48" />
-              <stop offset="1" stopColor="#F97316" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#todBg)" />
-          <circle cx="160" cy="72" r="50" fill="#1F1235" stroke="#FDE047" strokeWidth="5" />
-          <path d="M160 22 A50 50 0 0 1 210 72 L160 72 Z" fill="#FF4F7B" />
-          <path d="M210 72 A50 50 0 0 1 160 122 L160 72 Z" fill="#7C3AED" />
-          <path d="M160 122 A50 50 0 0 1 110 72 L160 72 Z" fill="#FF8A2B" />
-          <path d="M110 72 A50 50 0 0 1 160 22 L160 72 Z" fill="#2563EB" />
-          <circle cx="160" cy="72" r="12" fill="#FDE047" />
-          <polygon points="160,8 150,24 170,24" fill="#FFFFFF" />
-          <circle cx="62" cy="44" r="10" fill="#FDE047" fillOpacity="0.8" />
-          <circle cx="264" cy="94" r="12" fill="#FDA4AF" fillOpacity="0.8" />
-        </svg>
-      );
-    case 'most_likely_to':
-      return (
-        <svg viewBox="0 0 320 140" className={className} fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="mltBg" x1="0" y1="0" x2="320" y2="140" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#3B0764" />
-              <stop offset="0.55" stopColor="#6D28D9" />
-              <stop offset="1" stopColor="#D97706" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="140" rx="18" fill="url(#mltBg)" />
-          <rect x="34" y="34" width="142" height="18" rx="9" fill="#FDE047" />
-          <rect x="34" y="62" width="104" height="18" rx="9" fill="#C4B5FD" />
-          <rect x="34" y="90" width="70" height="18" rx="9" fill="#F472B6" />
-          <path d="M218 86L228 48L246 66L262 42L276 86H218Z" fill="#FDE047" stroke="#FEF08A" strokeWidth="3" strokeLinejoin="round" />
-          <rect x="218" y="90" width="58" height="12" rx="6" fill="#F59E0B" />
-        </svg>
-      );
-    default: {
-      const palette: Record<string, [string, string, string]> = {
-        draw_and_guess: ['#BE185D', '#0891B2', '🎨'],
-        snakes_and_ladders: ['#047857', '#D97706', '🐍'],
-        housie_bingo: ['#6D28D9', '#DB2777', '🎟️'],
-        pass_the_bomb: ['#EA580C', '#B91C1C', '💣'],
-        uno: ['#1D4ED8', '#EA580C', '🃏'],
-        charades: ['#9D174D', '#6D28D9', '🎭'],
-        gk_quiz: ['#1E40AF', '#059669', '🧠'],
-      };
-      const [c1, c2, icon] = palette[gameId] || ['#4C1D95', '#2563EB', '🎮'];
-      return (
-        <div
-          className={`relative flex items-center justify-center rounded-2xl overflow-hidden ${className}`}
-          style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}
-        >
-          <div className="absolute inset-0 party-grid-bg opacity-45" />
-          <span className="relative text-5xl drop-shadow-lg">{icon}</span>
-        </div>
-      );
-    }
-  }
+type ArtworkSpec = { name: string; kicker: string; tone: string; shadow: string; art: React.ReactNode };
+const art: Record<string, ArtworkSpec> = {
+  ludo: { name: 'Ludo', kicker: 'THE CLASSIC', tone: '#64836a', shadow: '#b45443', art: <><rect x="94" y="29" width="190" height="150" rx="9" fill="#d9c6a0" transform="rotate(7 94 29)"/><path d="M182 48h55v48h47v45h-47v40h-50v-40h-48V96h48z" fill="#f4ead6" transform="rotate(7 182 48)"/><path d="M182 48h55v48h47v45h-47v40h-50v-40h-48V96h48z" fill="#9b453c" opacity=".72" transform="rotate(7 182 48)"/><circle cx="127" cy="69" r="10" fill="#a54b3d"/><circle cx="151" cy="72" r="10" fill="#53785b"/><circle cx="126" cy="94" r="10" fill="#c49a4f"/><circle cx="151" cy="97" r="10" fill="#435f78"/><rect x="274" y="117" width="36" height="36" rx="8" fill="#e8dfcd" transform="rotate(14 274 117)"/><circle cx="291" cy="134" r="3" fill="#3c3933"/><circle cx="300" cy="143" r="3" fill="#3c3933"/></> },
+  uno: { name: 'UNO', kicker: 'LAST CARD WINS', tone: '#89443b', shadow: '#d4a450', art: <><g transform="rotate(-16 168 101)"><rect x="112" y="43" width="103" height="132" rx="12" fill="#e9dcc2"/><rect x="119" y="50" width="89" height="118" rx="9" fill="#627f64"/><ellipse cx="164" cy="109" rx="33" ry="43" fill="#b84f3d" transform="rotate(-24 164 109)"/><path d="M146 121 159 83l18 19 19-10-14 41-20-10z" fill="#e8bd68"/><circle cx="134" cy="65" r="9" fill="#f5ead4"/></g><g transform="rotate(13 234 91)"><rect x="210" y="33" width="81" height="112" rx="11" fill="#e9dcc2"/><rect x="216" y="39" width="69" height="99" rx="8" fill="#bb5946"/><path d="M229 109 244 67l17 22 15-8-12 37-18-8z" fill="#e7bd67"/></g></> },
+  snakes_and_ladders: { name: 'Snakes & Ladders', kicker: 'UP OR DOWN', tone: '#52735c', shadow: '#b69a58', art: <><rect x="107" y="33" width="169" height="145" rx="6" fill="#ede1c7" transform="rotate(-5 107 33)"/><g stroke="#9e8967" strokeWidth="1"><path d="M142 36v136M177 33v140M212 30v139M247 27v136M109 70l163-14M111 105l158-14M114 139l152-14M117 169l146-13"/></g><path d="M128 153c54-67 46-5 76-72s44 39 49-25" stroke="#668265" strokeWidth="12" strokeLinecap="round" fill="none"/><path d="M188 170l45-68m-35 73 45-68" stroke="#c09654" strokeWidth="7"/><circle cx="141" cy="152" r="8" fill="#a24d3f"/><circle cx="254" cy="41" r="8" fill="#536d86"/></> },
+  housie_bingo: { name: 'Housie', kicker: 'EYES DOWN', tone: '#796142', shadow: '#a64f42', art: <><rect x="93" y="50" width="214" height="107" rx="5" fill="#eee2c8" transform="rotate(4 93 50)"/><g stroke="#9c8a69" strokeWidth="2"><path d="M126 49l-7 102M160 52l-7 102M194 54l-7 102M228 56l-7 102M262 58l-7 102M296 60l-7 102M96 83l204 15M94 116l203 15"/></g><circle cx="161" cy="83" r="10" fill="#a84e40"/><circle cx="226" cy="99" r="10" fill="#59775b"/><circle cx="259" cy="131" r="10" fill="#bd9950"/><circle cx="125" cy="117" r="10" fill="#607b91"/><circle cx="274" cy="36" r="22" fill="#c6a95f"/><text x="274" y="43" textAnchor="middle" fontSize="19" fontWeight="800" fill="#312c23">7</text></> },
+  draw_and_guess: { name: 'Draw & Guess', kicker: 'SKETCH IT', tone: '#6a8168', shadow: '#af614a', art: <><rect x="116" y="30" width="159" height="153" rx="6" fill="#eee4d0" transform="rotate(4 116 30)"/><path d="M151 135c11-49 22-31 35-54 13 28 22 25 31 9 13 25 17 44 39 49" stroke="#985344" strokeWidth="5" fill="none" strokeLinecap="round"/><circle cx="174" cy="64" r="17" fill="#d9b965"/><path d="M280 36l28 20-81 111-27-20z" fill="#9a694d"/><path d="m205 147-7 20 18-10" fill="#e3cda6"/></> },
+  charades: { name: 'Charades', kicker: 'ACT IT OUT', tone: '#8d5144', shadow: '#c2a15c', art: <><path d="M138 41h130a12 12 0 0 1 12 12v80a12 12 0 0 1-12 12h-67l-30 26v-26h-33a12 12 0 0 1-12-12V53a12 12 0 0 1 12-12z" fill="#e9ddc4" transform="rotate(-5 203 106)"/><path d="M156 82q26-28 52 0-26 29-52 0zm63 0q26-28 52 0-26 29-52 0z" fill="#526d59"/><circle cx="182" cy="82" r="6" fill="#d8b25d"/><circle cx="245" cy="82" r="6" fill="#d8b25d"/><path d="M190 116q33 26 58-5" stroke="#a35443" strokeWidth="7" fill="none" strokeLinecap="round"/></> },
+  guess_the_spy: { name: 'Guess the Spy', kicker: 'WHO KNOWS?', tone: '#465b59', shadow: '#ad8d52', art: <><rect x="99" y="40" width="139" height="110" rx="7" fill="#e6d7bc" transform="rotate(-4 99 40)"/><rect x="114" y="58" width="108" height="77" rx="4" fill="#f4ebd8"/><path d="M132 79h61M132 92h73M132 105h49" stroke="#a89778" strokeWidth="5" strokeLinecap="round"/><circle cx="260" cy="95" r="38" stroke="#bf9a4d" strokeWidth="11"/><path d="m286 123 29 29" stroke="#bf9a4d" strokeWidth="12" strokeLinecap="round"/><circle cx="260" cy="95" r="15" fill="#a04c40"/><path d="M251 97q9-16 18 0" stroke="#eedfbd" strokeWidth="3" fill="none"/></> },
+  killer_killer: { name: 'Killer Killer', kicker: 'TRUST NO ONE', tone: '#594844', shadow: '#9e4d40', art: <><rect x="113" y="34" width="161" height="143" rx="5" fill="#e9dec8" transform="rotate(5 113 34)"/><path d="M152 100c0-38 57-38 57 0 0 23-14 34-28 34s-29-11-29-34zm10 0c0 16 9 24 19 24s18-8 18-24c0-24-37-24-37 0z" fill="#765e4d" fillRule="evenodd"/><path d="M233 73h26M233 92h20M233 111h25" stroke="#aa6a50" strokeWidth="5" strokeLinecap="round"/><circle cx="142" cy="58" r="8" fill="#a74d40"/><path d="m235 137 21 21m0-21-21 21" stroke="#b55243" strokeWidth="5" strokeLinecap="round"/></> },
+  chor_police: { name: 'Chor Police', kicker: 'CATCH THE THIEF', tone: '#60745e', shadow: '#aa6c4d', art: <><rect x="112" y="50" width="89" height="111" rx="7" fill="#dfcfac" transform="rotate(-8 112 50)"/><path d="M131 110h51l-8-28q-16-16-33 0z" fill="#b48651"/><path d="M125 108h64v10h-64z" fill="#536d82"/><rect x="206" y="47" width="85" height="111" rx="7" fill="#e9dfca" transform="rotate(7 206 47)"/><circle cx="248" cy="89" r="24" fill="#536d82"/><path d="M228 82q20-26 40 0" stroke="#c3a25f" strokeWidth="8"/><path d="M227 124h42" stroke="#a45a45" strokeWidth="7" strokeLinecap="round"/></> },
+  pass_the_bomb: { name: 'Pass the Bomb', kicker: 'KEEP IT MOVING', tone: '#755344', shadow: '#b64d3d', art: <><circle cx="203" cy="102" r="61" fill="#292823" stroke="#c7a355" strokeWidth="6"/><circle cx="203" cy="102" r="41" fill="#403a2f" stroke="#aa493b" strokeWidth="5"/><circle cx="203" cy="102" r="25" fill="#b34c3e"/><path d="M199 76V57q0-13 15-13h15" stroke="#25251f" strokeWidth="11" strokeLinecap="round"/><path d="M227 43l16-8" stroke="#d0a755" strokeWidth="6" strokeLinecap="round"/><path d="M164 103h20M222 103h20M203 64v20M203 120v20" stroke="#e5d6b8" strokeWidth="5" strokeLinecap="round"/></> },
+  gk_quiz: { name: 'GK Quiz', kicker: 'SHOW WHAT YOU KNOW', tone: '#53697a', shadow: '#c09b50', art: <><rect x="110" y="43" width="183" height="126" rx="8" fill="#e9ddc4" transform="rotate(-3 110 43)"/><rect x="129" y="60" width="131" height="20" rx="10" fill="#65806a"/><path d="M132 102h114M132 122h89M132 142h68" stroke="#b6a687" strokeWidth="7" strokeLinecap="round"/><circle cx="270" cy="75" r="23" fill="#b35643"/><path d="M261 76l7 7 13-16" stroke="#f2e5cc" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/><path d="M174 34v-9M208 37v-9M242 39v-9" stroke="#d0ae64" strokeWidth="4" strokeLinecap="round"/></> },
+  truth_or_dare: { name: 'Truth or Dare', kicker: 'YOUR MOVE', tone: '#80554d', shadow: '#c2a45b', art: <><circle cx="206" cy="103" r="70" fill="#e8dcc3"/><path d="M206 103V33a70 70 0 0 1 61 35z" fill="#a94f42"/><path d="M206 103h70a70 70 0 0 1-37 61z" fill="#637f66"/><path d="M206 103v70a70 70 0 0 1-64-42z" fill="#c19c50"/><path d="M206 103h-70a70 70 0 0 1 34-61z" fill="#526c81"/><circle cx="206" cy="103" r="15" fill="#f3ead7" stroke="#7d5e40" strokeWidth="5"/><path d="m205 31 8 20h-16z" fill="#f0e5cf"/></> },
+  most_likely_to: { name: 'Most Likely To', kicker: 'POINT AND VOTE', tone: '#635d4c', shadow: '#a44f42', art: <><rect x="109" y="39" width="186" height="132" rx="7" fill="#e8ddc8" transform="rotate(4 109 39)"/><path d="M138 74h111M138 95h84M138 116h102" stroke="#b0a082" strokeWidth="7" strokeLinecap="round"/><path d="m242 132 23-63 23 63-23-13z" fill="#a95242"/><circle cx="265" cy="57" r="8" fill="#c4a45a"/><circle cx="131" cy="143" r="7" fill="#5f7c63"/><circle cx="155" cy="143" r="7" fill="#5f7c63"/><circle cx="179" cy="143" r="7" fill="#5f7c63"/></> },
+};
+
+export const GameArtwork: React.FC<{ gameId: string; className?: string }> = ({ gameId, className = 'w-full h-36' }) => {
+  const spec = art[gameId] || art.guess_the_spy;
+  return <svg viewBox="0 0 360 210" preserveAspectRatio="xMidYMid slice" className={`game-cover-art ${className}`} role="img" aria-label={`${spec.name} illustrated game cover`}>
+    <defs><linearGradient id={`cover-${gameId}`} x1="0" y1="0" x2="1" y2="1"><stop stopColor={spec.tone}/><stop offset="1" stopColor="#292923"/></linearGradient><radialGradient id={`warm-${gameId}`}><stop stopColor={spec.shadow} stopOpacity=".42"/><stop offset="1" stopColor={spec.shadow} stopOpacity="0"/></radialGradient><filter id={`shadow-${gameId}`} x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="12" stdDeviation="9" floodColor="#14130f" floodOpacity=".38"/></filter></defs>
+    <rect width="360" height="210" fill={`url(#cover-${gameId})`}/><rect width="360" height="210" fill={`url(#warm-${gameId})`}/><path d="M0 177Q90 142 180 181T360 166V210H0z" fill="#1d1d19" fillOpacity=".38"/><path d="M26 0v210M334 0v210" stroke="#fff" strokeOpacity=".06"/>
+    <g filter={`url(#shadow-${gameId})`}>{spec.art}</g><text x="24" y="31" fill="#f2e8d5" fillOpacity=".7" fontFamily="Inter, sans-serif" fontSize="9" fontWeight="700" letterSpacing="2.4">{spec.kicker}</text><path d="M25 184h29" stroke="#d0aa5b" strokeWidth="2"/><text x="24" y="201" fill="#f5ecd9" fontFamily="Manrope, sans-serif" fontSize="13" fontWeight="800" letterSpacing=".4">{spec.name}</text><circle cx="323" cy="28" r="2" fill="#ecd8aa" fillOpacity=".75"/><circle cx="336" cy="38" r="1.2" fill="#ecd8aa" fillOpacity=".52"/>
+  </svg>;
 };
