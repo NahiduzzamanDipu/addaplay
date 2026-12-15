@@ -627,3 +627,90 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent-secondary
   .home-game-card,.catalog-card { border-radius: 14px; }
   .detail-hero { border-radius: 16px; }
 }
+
+/* Full-bleed game covers with editorial type and a quieter, premium card frame. */
+.home-game-card,.catalog-card {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 84%, transparent);
+  border-radius: 21px;
+  background: var(--bg-surface);
+  box-shadow: 0 18px 44px rgba(5, 24, 24, .14);
+  transition: transform 240ms ease,border-color 240ms ease,box-shadow 240ms ease;
+}
+.home-game-card:hover,.catalog-card:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--accent-secondary) 55%, var(--border-subtle));
+  box-shadow: 0 25px 56px rgba(5, 24, 24, .22);
+}
+.home-game-image-link { height: clamp(190px, 21vw, 274px); isolation: isolate; }
+.catalog-art-wrap { height: clamp(222px, 19vw, 262px); isolation: isolate; }
+.game-cover-art { filter: saturate(1.04) contrast(1.02); transition: transform 650ms cubic-bezier(.2,.7,.2,1),filter 650ms ease; }
+.home-game-card:hover .game-cover-art,.catalog-card:hover .game-cover-art { transform: scale(1.045); filter: saturate(1.1) contrast(1.04); }
+.home-game-image-link::after,.catalog-art-wrap::after {
+  z-index: 1;
+  background: linear-gradient(180deg,rgba(9, 18, 19, .18),transparent 34%,rgba(9, 18, 19, .62));
+}
+.home-game-index,.catalog-order {
+  z-index: 2;
+  top: 15px;
+  left: 15px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 29px;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 999px;
+  background: rgba(13,25,25,.38);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  backdrop-filter: blur(12px);
+}
+.home-game-play {
+  z-index: 2;
+  right: 15px;
+  bottom: 15px;
+  width: 43px;
+  height: 43px;
+  border: 1px solid rgba(255,255,255,.48);
+  background: var(--accent-primary);
+  color: #17322f;
+  box-shadow: 0 8px 22px rgba(0,0,0,.24);
+}
+.home-game-info { gap: 8px 12px; padding: 19px 19px 20px; }
+.home-game-info h3 { font-size: 19px; letter-spacing: -.04em; }
+.home-game-category { margin-bottom: 6px; font-size: 9px; letter-spacing: .17em; }
+.home-game-description { margin-top: 8px; line-height: 1.6; }
+.catalog-cover-copy { position: absolute; z-index: 2; right: 18px; bottom: 17px; left: 18px; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.42); }
+.catalog-cover-category { margin: 0 0 5px; color: #d3f1de; font-size: 9px; font-weight: 800; letter-spacing: .19em; line-height: 1.4; text-transform: uppercase; }
+.catalog-cover-copy h2 { margin: 0; max-width: 18ch; color: #fff; font: 800 clamp(21px,2.3vw,28px)/1.1 Manrope,"Hind Siliguri",sans-serif; letter-spacing: -.05em; }
+.catalog-order { top: 15px; left: 15px; }
+.catalog-status { z-index: 2; top: 15px; right: 15px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; padding: 7px 10px; background: rgba(13,25,25,.48); color: #fff; font-size: 8px; letter-spacing: .07em; backdrop-filter: blur(12px); }
+.catalog-status.ready { color: #c5f0d4; }
+.catalog-card-body { padding: 15px 19px 18px; }
+.catalog-card-title { min-height: 22px; align-items: center; }
+.catalog-difficulty { display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border: 1px solid var(--border-subtle); border-radius: 999px; color: var(--text-secondary); font-size: 8px; font-weight: 800; letter-spacing: .1em; }
+.catalog-description { min-height: 42px; margin: 8px 0 15px; }
+.catalog-card-meta { padding-top: 12px; }
+.catalog-card-actions { margin-top: 13px; }
+.catalog-card-actions .party-button { min-height: 39px; padding-inline: 15px; }
+.catalog-rules { min-height: 38px; }
+.detail-art-image { filter: saturate(1.04) contrast(1.02); }
+@media(max-width:640px) {
+  .home-game-image-link { height: clamp(145px, 43vw, 200px); }
+  .home-game-info { padding: 13px 12px 14px; }
+  .catalog-art-wrap { height: clamp(156px, 46vw, 195px); }
+  .catalog-cover-copy { right: 12px; bottom: 12px; left: 12px; }
+  .catalog-cover-copy h2 { font-size: clamp(17px,5vw,21px); }
+  .catalog-cover-category { font-size: 7px; }
+  .catalog-order,.catalog-status { top: 9px; }
+  .catalog-order { left: 9px; min-height: 25px; }
+  .catalog-status { right: 9px; padding: 5px 7px; font-size: 7px; }
+  .catalog-card-body { padding: 11px 11px 13px; }
+  .catalog-card-actions .party-button { padding-inline: 10px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .home-game-card,.catalog-card,.game-cover-art { transition: none; }
+  .home-game-card:hover,.catalog-card:hover,.home-game-card:hover .game-cover-art,.catalog-card:hover .game-cover-art { transform: none; }
+}

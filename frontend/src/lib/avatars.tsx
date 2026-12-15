@@ -40,19 +40,19 @@ export const PlayerAvatar: React.FC<{ avatarId: string; size?: 'xs' | 'sm' | 'md
 
 type GameCover = { src: string; alt: string; position?: string };
 const gameCovers: Record<string, GameCover> = {
-  ludo: { src: 'ludo.jpg', alt: 'A colorful Ludo board and its pieces ready for a game', position: 'center 50%' },
-  uno: { src: 'uno.jpg', alt: 'A player holding a hand of UNO cards', position: 'center 53%' },
-  snakes_and_ladders: { src: 'ludo-board.jpg', alt: 'A well-used family board game with colorful pieces and dice', position: 'center 48%' },
+  ludo: { src: 'ludo.jpg', alt: 'Colorful Ludo pieces and dice ready on the board', position: 'center 50%' },
+  uno: { src: 'uno.jpg', alt: 'A player fans out a hand of colorful UNO cards', position: 'center 53%' },
+  snakes_and_ladders: { src: 'snakes-and-ladders.jpg', alt: 'A close view of a Snakes and Ladders board and die', position: 'center 57%' },
   housie_bingo: { src: 'bingo.jpg', alt: 'Housie cards and markers spread across a table', position: 'center 54%' },
-  draw_and_guess: { src: 'drawing.jpg', alt: 'A cozy drawing table with sketchbooks and art supplies', position: '70% center' },
-  charades: { src: 'laughing.jpg', alt: 'Friends laughing together around a table', position: 'center 44%' },
-  guess_the_spy: { src: 'people-game-night.jpg', alt: 'Friends leaning in around a tabletop game', position: 'center 61%' },
-  killer_killer: { src: 'card-friends.jpg', alt: 'Friends gathered close as a card game unfolds', position: 'center 58%' },
-  chor_police: { src: 'card-friends.jpg', alt: 'Friends gathered close as a card game unfolds', position: 'left 54%' },
-  pass_the_bomb: { src: 'table-friends.jpg', alt: 'A late-night board game with snacks around the table', position: 'center 55%' },
+  draw_and_guess: { src: 'drawing.jpg', alt: 'An artist sketching at a cozy desk', position: '70% center' },
+  charades: { src: 'guessing-party.jpg', alt: 'Friends taking turns in a blindfold guessing game outdoors', position: 'center 62%' },
+  guess_the_spy: { src: 'table-friends.jpg', alt: 'Players leaning into a strategy game around a table', position: 'center 55%' },
+  killer_killer: { src: 'card-friends.jpg', alt: 'Friends holding cards during a close game', position: 'center 58%' },
+  chor_police: { src: 'family-table.jpg', alt: 'An Asian family gathered around a familiar board game', position: 'center 55%' },
+  pass_the_bomb: { src: 'backgammon.jpg', alt: 'Friends playing a board game with dice, drinks and snacks', position: 'center 56%' },
   gk_quiz: { src: 'people-game-night.jpg', alt: 'Friends thinking together around a tabletop game', position: 'center 47%' },
-  truth_or_dare: { src: 'laughing.jpg', alt: 'Friends sharing a laugh during a night together', position: '65% center' },
-  most_likely_to: { src: 'card-friends.jpg', alt: 'Friends reacting to a playful question over cards', position: 'right 53%' },
+  truth_or_dare: { src: 'laughing.jpg', alt: 'Friends sharing a big laugh during a night together', position: '65% center' },
+  most_likely_to: { src: 'arcade-friends.jpg', alt: 'Three friends competing and cheering at an arcade game', position: 'center 52%' },
 };
 
 export const GameArtwork: React.FC<{ gameId: string; className?: string }> = ({ gameId, className = 'w-full h-36' }) => {
@@ -60,6 +60,7 @@ export const GameArtwork: React.FC<{ gameId: string; className?: string }> = ({ 
   return <img
     src={`/images/games/${cover.src}`}
     className={`game-cover-art ${className}`}
+    data-game-id={gameId}
     style={{ objectPosition: cover.position || 'center' }}
     alt={cover.alt}
     loading={gameId === 'ludo' ? 'eager' : 'lazy'}
