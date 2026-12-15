@@ -877,3 +877,45 @@ html, body { background: #F8FAFC; color: #172033; }
 .game-night-frame .uno-turn-pill.is-yours { border-color:#B9EBDC; background:#E8FBF5; color:#087C6A; }.game-night-frame .uno-color-value { color:#172033; }
 .game-night-frame .uno-card-back { background:linear-gradient(145deg,#6558E8,#4778F5 70%,#19B89A); }
 .game-night-frame .uno-hand-row { border-color:#E6EAF2; background:#fff; box-shadow:0 7px 20px rgba(23,32,51,.08); }
+
+/* Homepage right rail: a transparent, object-based game universe. */
+.lounge-hero { grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:clamp(24px,4vw,60px); }
+.lounge-hero-art { min-width:0; min-height:clamp(390px,44vw,565px); margin:0; overflow:visible; isolation:isolate; }
+.lounge-hero-art::before { z-index:-1; width:min(46vw,590px); height:min(46vw,590px); border-radius:50%; background:radial-gradient(ellipse at 50% 48%,rgba(101,88,232,.15),rgba(71,120,245,.075) 46%,rgba(25,184,154,.045) 61%,transparent 73%); filter:blur(3px); }
+.hero-game-universe { position:relative; display:block; width:min(100%,690px); height:auto; max-height:580px; overflow:visible; }
+.universe-float { animation:hero-game-drift 6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+.universe-float-dice { animation-duration:6.4s; }
+.universe-float-king { animation-delay:-2.1s; animation-duration:6.9s; }
+.universe-float-knight { animation-delay:-3.4s; animation-duration:5.6s; }
+.universe-float-cards { animation-delay:-1.5s; animation-duration:7.2s; }
+.universe-float-carrom { animation-delay:-2.7s; animation-duration:6.2s; }
+.universe-float-token { animation-duration:4.8s; }
+.token-green { animation-delay:-2.4s; }.token-blue { animation-delay:-1.2s; }.token-gold { animation-delay:-3s; }
+.universe-float-spark { animation-delay:-1.1s; animation-duration:5.1s; }
+@keyframes hero-game-drift { 0%,100% { translate:0 0; } 50% { translate:0 -9px; } }
+
+/* The existing real-time WebSocket bar now sits under navigation as one compact strip. */
+.activity-strip { border-color:#E7E4F7; background:linear-gradient(90deg,#F5F3FF 0%,#FBFCFF 48%,#F0F5FF 100%); }
+.activity-strip > div { min-height:38px; justify-content:center; gap:12px; padding-block:5px; }
+.activity-metric { min-height:28px; gap:7px; padding:4px 11px; border:1px solid rgba(207,210,237,.78); border-radius:999px; background:rgba(255,255,255,.78); box-shadow:0 2px 7px rgba(59,71,113,.035); }
+.activity-metric > span[class*="uppercase"] { color:#64748B; font-size:10px; font-weight:750; letter-spacing:.045em; }
+.activity-metric-playing > svg { color:#6558E8!important; }
+.activity-metric .activity-count-tick { color:#172033; }
+.activity-divider { height:16px; background:#D8DCEF; }
+
+@media(max-width: 1024px) {
+  .lounge-hero-art { min-height:clamp(320px,40vw,430px); }
+  .hero-game-universe { width:min(100%,560px); }
+}
+@media(max-width: 640px) {
+  .lounge-hero-art { order:-1; min-height:clamp(235px,72vw,340px); margin:0 -5px; }
+  .hero-game-universe { width:min(100%,500px); }
+  .lounge-hero { gap:8px; }
+  .activity-strip > div { min-height:35px; gap:6px; padding-block:4px; }
+  .activity-metric { min-height:27px; gap:5px; padding:3px 8px; }
+  .activity-metric > span[class*="uppercase"] { font-size:9px; letter-spacing:0; }
+  .activity-divider { height:13px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .universe-float { animation:none!important; translate:0 0!important; }
+}

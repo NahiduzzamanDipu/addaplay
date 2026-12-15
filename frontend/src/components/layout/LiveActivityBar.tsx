@@ -56,7 +56,7 @@ export const LiveActivityBar: React.FC = () => {
       title={tooltip}
     >
       <div className="mx-auto flex max-w-[1320px] items-center justify-center sm:justify-end gap-3 sm:gap-4 px-4 sm:px-7 py-1 sm:py-1.5 text-[11px] leading-none">
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="activity-metric activity-metric-online inline-flex items-center gap-1.5 whitespace-nowrap">
           <span className="live-presence-dot" aria-hidden="true" />
           <AnimatedMetricValue value={online} hasData={hasData} testId="activity-online-count" />
           <span className="font-semibold uppercase tracking-[0.07em] text-[var(--text-secondary)]">
@@ -64,9 +64,9 @@ export const LiveActivityBar: React.FC = () => {
           </span>
         </span>
 
-        <span className="h-3 w-px shrink-0 bg-[var(--border-subtle)]" aria-hidden="true" />
+        <span className="activity-divider h-3 w-px shrink-0" aria-hidden="true" />
 
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="activity-metric activity-metric-playing inline-flex items-center gap-1.5 whitespace-nowrap">
           <Gamepad2
             className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]"
             aria-hidden="true"

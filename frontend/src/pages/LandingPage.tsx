@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowDownRight, ArrowRight, Clock3, Dices, DoorOpen, Heart, Smartphone, Sparkles, UsersRound } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { HeroGameUniverse } from '../components/home/HeroGameUniverse';
 import { PartyButton, SkeletonCard } from '../components/ui/Primitives';
 import { GameArtwork } from '../lib/avatars';
 import { api } from '../lib/api';
@@ -40,11 +41,11 @@ export const LandingPage: React.FC = () => {
             {lastSession && <Link className="resume-session" to={`/room/${lastSession.roomCode}`}><span className="resume-pulse" /> {t('rejoinActive')} <strong>{lastSession.roomCode}</strong><ArrowRight className="h-3.5 w-3.5" /></Link>}
             <div className="lounge-proof"><span>{playableCount || '13'} {pick('games to play', 'টি খেলা')}</span><span className="proof-rule" /><span>{pick('One room. Everyone in.', 'এক রুমে সবাই')}</span></div>
           </div>
-          <div className="lounge-hero-art" aria-label={pick('Ludo board and game pieces', 'লুডু বোর্ড ও গুটি')}>
-            <div className="hero-art-stamp"><span>AURORA<br />PLAY</span><Dices aria-hidden="true" /></div>
-            <div className="hero-art-orbit orbit-one" /><div className="hero-art-orbit orbit-two" />
-            <GameArtwork gameId="ludo" className="hero-feature-art" />
-            <div className="hero-art-caption"><span>01 / CLASSIC TABLE</span><span>EST. TONIGHT</span></div>
+          <div className="lounge-hero-art">
+            <HeroGameUniverse label={pick(
+              'A floating collection of Ludo dice and tokens, chess pieces, colorful cards, and carrom coins.',
+              'ভাসমান লুডুর পাশা-গুটি, দাবার ঘুঁটি, রঙিন কার্ড আর ক্যারমের কয়েন।'
+            )} />
           </div>
           <a className="hero-scroll" href="#games"><span>{pick('SCROLL TO THE TABLE', 'খেলা বেছে নিন')}</span><ArrowDownRight aria-hidden="true" /></a>
         </section>

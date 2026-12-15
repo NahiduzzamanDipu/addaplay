@@ -54,6 +54,7 @@ export const UnoArena: React.FC<Props> = ({ publicState, privateState, players, 
   const [actionPending, setActionPending] = useState(false);
   const pendingRef = useRef(false);
   const previousHandCount = useRef(0);
+  const invalidCardTimeout = useRef<number | null>(null);
 
   const topCard = publicState.top_card as UnoCardData | null;
   const activeColor = String(publicState.active_color || 'red');
@@ -76,6 +77,10 @@ export const UnoArena: React.FC<Props> = ({ publicState, privateState, players, 
   const actionText = pick(lastEn, lastBn);
   const deckCount = Number(publicState.draw_pile_count || 0);
   const actionClass = /reverse/i.test(lastEn) ? 'is-reverse' : /skip/i.test(lastEn) ? 'is-skip' : /\+\d+/.test(lastEn) ? 'is-draw' : '';
+
+  useEffect(() => () => {
+    if (invalidCardTimeout.current !== null) window.clearTimeout(invalidCardTimeout.current);
+  }, []);
 
   useEffect(() => {
     if (!isMyTurn) setWildCardId(null);
@@ -108,7 +113,11 @@ export const UnoArena: React.FC<Props> = ({ publicState, privateState, players, 
     if (!isMyTurn || actionPending) return;
     if (!card.playable) {
       setInvalidCardId(card.cid);
-      window.setTimeout(() => setInvalidCardId((current) => current === card.cid ? null : current), 420);
+      if (invalidCardTimeout.current !== null) window.clearTimeout(invalidCardTimeout.current);
+      invalidCardTimeout.current = window.setTimeout(() => {
+        setInvalidCardId((current) => current === card.cid ? null : current);
+        invalidCardTimeout.current = null;
+      }, 420);
       if (settings.sound_enabled !== false) soundEngine.pop();
       return;
     }

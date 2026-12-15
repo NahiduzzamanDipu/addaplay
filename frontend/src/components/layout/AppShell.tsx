@@ -48,7 +48,6 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="shell-header sticky top-0 z-40 border-b backdrop-blur-xl">
-        <LiveActivityBar />
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-2 sm:gap-3 px-4 sm:px-7 py-3 sm:py-4">
           <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
             <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-full group-hover:rotate-6 transition-transform">
@@ -167,6 +166,8 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
           </nav>
         )}
       </header>
+
+      <LiveActivityBar />
 
       <main className={`flex-1 ${!inRoom ? 'pb-24 md:pb-0' : ''}`}>{children}</main>
 
