@@ -244,7 +244,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               initial={{ opacity: 0, y: 20, scale: 0.7 }}
               animate={{ opacity: 1, y: -12, scale: 1 }}
               exit={{ opacity: 0, y: -48, scale: 0.8 }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-black/70 border border-white/15 px-3 py-1 text-white shadow-lg"
+              className="room-reaction-toast inline-flex items-center gap-1.5 rounded-full border px-3 py-1 shadow-lg"
             >
               <span className="text-xl">{r.emoji}</span>
               <span className="text-[11px] font-bold">{r.nickname}</span>
@@ -254,7 +254,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
       </div>
 
       {/* Main Content */}
-      <div className="mx-auto max-w-5xl px-4 py-5 pb-16">
+      <div className="room-main-stage mx-auto max-w-5xl px-4 py-5 pb-16">
         {!room || !you ? (
           <div className="py-20 text-center space-y-4">
             <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
@@ -274,7 +274,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B0719]/90 backdrop-blur-md text-white"
+            className="countdown-overlay fixed inset-0 z-50 flex flex-col items-center justify-center backdrop-blur-md"
           >
             <p className="text-xs font-extrabold uppercase tracking-[0.3em] text-amber-300 mb-3">
               {pick('GET YOUR PHONES READY', 'নিজের ফোন হাতে রাখো!')}
@@ -285,7 +285,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
               animate={{ scale: 1.15, opacity: 1 }}
               exit={{ scale: 1.8, opacity: 0 }}
               transition={{ duration: 0.45 }}
-              className="font-display text-9xl font-bold bg-gradient-to-br from-violet-400 via-pink-400 to-amber-300 bg-clip-text text-transparent"
+              className="countdown-number font-display text-9xl font-bold bg-gradient-to-br from-violet-400 via-pink-400 to-amber-300 bg-clip-text text-transparent"
             >
               {countdownSeconds}
             </motion.div>
@@ -298,7 +298,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
       {/* Quick Rules Modal */}
       {rulesOpen && currentGameMeta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div className="room-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="glass-card relative w-full max-w-lg rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-4">
             <button
               onClick={() => setRulesOpen(false)}
@@ -320,7 +320,7 @@ export const RoomLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 
       {/* Host Controls Drawer */}
       {hostSheetOpen && you?.is_host && room && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
+        <div className="room-modal-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 backdrop-blur-sm">
           <div className="glass-card relative w-full max-w-md rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-xl font-bold">

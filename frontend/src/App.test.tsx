@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { GuessTheSpyArena } from './components/games/guess-the-spy/GuessTheSpyArena';
 import { LudoArena } from './components/games/ludo/LudoArena';
 import { KillerKillerArena } from './components/games/killer-killer/KillerKillerArena';
+import { LiveActivityBar } from './components/layout/LiveActivityBar';
 import { CreateRoomPage } from './pages/CreateRoomPage';
 import { AVATARS } from './lib/avatars';
+import { formatCompactCount } from './lib/format';
 import { translate } from './i18n/translations';
 import { usePrefsStore } from './store/usePrefsStore';
+import { usePresenceStore } from './store/usePresenceStore';
 
 describe('AddaPlay Frontend Core', () => {
   it('provides 25 unique avatars for full 25-player rooms', () => {
@@ -212,5 +215,49 @@ describe('AddaPlay Frontend Core', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /আমি কিল হয়েছি!/i }));
     expect(sendAction).toHaveBeenCalledWith('report_killed');
+  });
+
+  it('formats live community activity counts compactly', () => {
+    expect(formatCompactCount(0)).toBe('0');
+    expect(formatCompactCount(-5)).toBe('0');
+    expect(formatCompactCount(Number.NaN)).toBe('0');
+    expect(formatCompactCount(20)).toBe('20');
+    expect(formatCompactCount(245)).toBe('245');
+    expect(formatCompactCount(999)).toBe('999');
+    expect(formatCompactCount(1000)).toBe('1K');
+    expect(formatCompactCount(1200)).toBe('1.2K');
+    expect(formatCompactCount(2458)).toBe('2.5K');
+    expect(formatCompactCount(9950)).toBe('10K');
+    expect(formatCompactCount(10000)).toBe('10K');
+    expect(formatCompactCount(125000)).toBe('125K');
+    expect(formatCompactCount(999500)).toBe('1M');
+    expect(formatCompactCount(1000000)).toBe('1M');
+    expect(formatCompactCount(2500000)).toBe('2.5M');
+  });
+
+  it('renders live activity bar with genuine backend counts and updates reactively', () => {
+    usePrefsStore.getState().setLanguage('en');
+    usePresenceStore.setState({ online: 0, playingNow: 0, hasData: false, connectionState: 'connecting' });
+
+    render(<LiveActivityBar />);
+    expect(screen.getByTestId('activity-online-count').textContent).toBe('—');
+    expect(screen.getByTestId('activity-playing-count').textContent).toBe('—');
+
+    act(() => {
+      usePresenceStore.getState()._setCounts(2458, 1284);
+    });
+    expect(screen.getByTestId('activity-online-count').textContent).toBe('2.5K');
+    expect(screen.getByTestId('activity-playing-count').textContent).toBe('1.3K');
+    expect(screen.getByText('Online')).toBeTruthy();
+    expect(screen.getByText('Playing Now')).toBeTruthy();
+
+    act(() => {
+      usePresenceStore.getState()._setCounts(20, 8);
+      usePrefsStore.getState().setLanguage('bn');
+    });
+    expect(screen.getByTestId('activity-online-count').textContent).toBe('20');
+    expect(screen.getByTestId('activity-playing-count').textContent).toBe('8');
+    expect(screen.getByText('অনলাইন')).toBeTruthy();
+    expect(screen.getByText('এখন খেলছে')).toBeTruthy();
   });
 });

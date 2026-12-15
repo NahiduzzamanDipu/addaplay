@@ -19,6 +19,7 @@ from app.games.base import BaseGameEngine, EngineTransition, GameError, RoomPlay
 from app.games.registry import GAME_REGISTRY
 from app.schemas.rooms import MAX_LUDO_PLAYERS, MAX_ROOM_PLAYERS, ROOM_CODE_RE, VALID_AVATAR_IDS, sanitize_avatar, sanitize_nickname
 from app.services import pack_service
+from app.services.presence_manager import PresenceManager, sanitize_client_id
 from app.services.state_store import RoomStateStore
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,7 @@ class ActiveRoom:
     tokens: dict[str, str] = field(default_factory=dict)  # session_token -> player_id
     player_tokens: dict[str, str] = field(default_factory=dict)  # player_id -> session_token
     sockets: dict[str, WebSocket] = field(default_factory=dict)  # player_id -> WebSocket
+    player_client_ids: dict[str, str] = field(default_factory=dict)  # player_id -> anonymous client_id
 
     game_state: dict[str, Any] | None = None
     last_results: dict[str, Any] | None = None
@@ -138,12 +140,24 @@ class RoomManager:
         settings: Settings,
         session_factory: async_sessionmaker[AsyncSession],
         state_store: RoomStateStore,
+        presence_manager: PresenceManager | None = None,
     ) -> None:
         self.settings = settings
         self.session_factory = session_factory
         self.state_store = state_store
+        self.presence_manager = presence_manager
         self._rooms: dict[str, ActiveRoom] = {}
         self._global_lock = asyncio.Lock()
+
+    async def _sync_room_presence_locked(self, room: ActiveRoom) -> None:
+        if self.presence_manager is None:
+            return
+        connected = {
+            pid: room.player_client_ids.get(pid)
+            for pid in room.sockets
+            if pid in room.players
+        }
+        await self.presence_manager.sync_room_status(room.code, room.status, connected)
 
     def _generate_room_code(self) -> str:
         for _ in range(100):
@@ -431,6 +445,7 @@ class RoomManager:
         token: str | None,
         websocket: WebSocket,
         already_accepted: bool = False,
+        client_id: str | None = None,
     ) -> tuple[ActiveRoom, str]:
         room, player = self.authenticate_token(raw_code, token)
         if not already_accepted:
@@ -446,8 +461,19 @@ class RoomManager:
                     pass
 
             room.sockets[player_id] = websocket
+            clean_client_id = sanitize_client_id(client_id)
+            if clean_client_id:
+                room.player_client_ids[player_id] = clean_client_id
             player.connection_status = "connected"
             room.last_activity = time.monotonic()
+
+            if self.presence_manager is not None:
+                await self.presence_manager.mark_player_in_room(
+                    room.code,
+                    player_id,
+                    room.status,
+                    room.player_client_ids.get(player_id),
+                )
 
             # Cancel pending disconnect/host/idle grace timers
             _cancel_task_safely(room.reconnect_tasks.pop(player_id, None))
@@ -486,6 +512,8 @@ class RoomManager:
             if room.sockets.get(player_id) is not websocket:
                 return
             room.sockets.pop(player_id, None)
+            if self.presence_manager is not None:
+                await self.presence_manager.mark_player_left_room(room.code, player_id)
 
             player = room.players.get(player_id)
             if player is None:
@@ -603,6 +631,8 @@ class RoomManager:
         if msg_type == "ping":
             ws = room.sockets.get(player_id)
             if ws:
+                if self.presence_manager is not None:
+                    await self.presence_manager.touch_player_in_room(room.code, player_id)
                 await self._send_safe(ws, {"type": "pong", "timestamp": utcnow_iso(), "payload": {}})
             return
 
@@ -694,6 +724,7 @@ class RoomManager:
                     room.status = "lobby"
                     room.game_state = None
                     room.last_results = None
+                    await self._sync_room_presence_locked(room)
                 await self._update_room_record_status(room)
                 await self._broadcast_lobby_locked(room)
 
@@ -775,6 +806,7 @@ class RoomManager:
                     if room.countdown_task and not room.countdown_task.done():
                         room.countdown_task.cancel()
                     room.status = "lobby"
+                    await self._sync_room_presence_locked(room)
                     await self._broadcast_state_sync_all_locked(room)
                 elif room.status == "in_game":
                     engine = GAME_REGISTRY.get_engine(room.selected_game)
@@ -783,6 +815,7 @@ class RoomManager:
                         await self._finalize_match_locked(room, engine, ended_early=True)
                     else:
                         room.status = "lobby"
+                        await self._sync_room_presence_locked(room)
                         await self._broadcast_state_sync_all_locked(room)
 
             elif msg_type == "host_return_lobby":
@@ -795,6 +828,7 @@ class RoomManager:
                 room.last_results = None
                 for p in room.players.values():
                     p.ready = p.is_host
+                await self._sync_room_presence_locked(room)
                 await self._update_room_record_status(room)
                 await self._broadcast_state_sync_all_locked(room)
 
@@ -877,6 +911,7 @@ class RoomManager:
 
         room.status = "countdown"
         room.last_results = None
+        await self._sync_room_presence_locked(room)
         await self._update_room_record_status(room)
         await self._broadcast_lobby_locked(room)
 
@@ -949,6 +984,7 @@ class RoomManager:
             room.status = "in_game"
             room.started_at = utcnow()
             room.game_state = transition.state
+            await self._sync_room_presence_locked(room)
             await self._update_room_record_status(room)
 
             if transition.next_timer:
@@ -1021,6 +1057,7 @@ class RoomManager:
 
         room.status = "results"
         room.last_results = payload
+        await self._sync_room_presence_locked(room)
         ended_at = utcnow()
         started_at = room.started_at or ended_at
 
@@ -1155,6 +1192,9 @@ class RoomManager:
         if token:
             room.tokens.pop(token, None)
         room.sockets.pop(player_id, None)
+        room.player_client_ids.pop(player_id, None)
+        if self.presence_manager is not None:
+            await self.presence_manager.mark_player_left_room(room.code, player_id)
         removed = room.players.pop(player_id, None)
         if removed is None:
             return
@@ -1239,6 +1279,8 @@ class RoomManager:
             except Exception:
                 pass
         room.sockets.clear()
+        room.player_client_ids.clear()
+        await self._sync_room_presence_locked(room)
         self._rooms.pop(room.code, None)
         await self.state_store.delete_room(room.code)
         await self._update_room_record_status(room, closed=True)

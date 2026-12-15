@@ -24,7 +24,7 @@ function loadInitial(): Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' |
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        theme: parsed.theme === 'light' ? 'light' : 'dark',
+        theme: 'light',
         language: parsed.language === 'en' ? 'en' : 'bn',
         soundEnabled: parsed.soundEnabled !== false,
         hapticsEnabled: parsed.hapticsEnabled !== false,
@@ -33,15 +33,16 @@ function loadInitial(): Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' |
   } catch {
     // Default
   }
-  return { theme: 'dark', language: 'bn', soundEnabled: true, hapticsEnabled: true };
+  return { theme: 'light', language: 'bn', soundEnabled: true, hapticsEnabled: true };
 }
 
 function applyThemeDom(theme: ThemeMode): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', theme === 'dark');
+  // Aurora Play is a light-only product identity.
+  document.documentElement.classList.remove('dark');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'dark' ? '#102326' : '#F4F7F2');
+    meta.setAttribute('content', '#F8FAFC');
   }
 }
 
@@ -66,14 +67,13 @@ function persist(state: Pick<PrefsState, 'theme' | 'language' | 'soundEnabled' |
 
 export const usePrefsStore = create<PrefsState>((set, get) => ({
   ...initial,
-  setTheme: (theme) => {
-    applyThemeDom(theme);
-    set({ theme });
-    persist({ ...get(), theme });
+  setTheme: () => {
+    applyThemeDom('light');
+    set({ theme: 'light' });
+    persist({ ...get(), theme: 'light' });
   },
   toggleTheme: () => {
-    const next = get().theme === 'dark' ? 'light' : 'dark';
-    get().setTheme(next);
+    get().setTheme('light');
   },
   setLanguage: (language) => {
     applyLangDom(language);

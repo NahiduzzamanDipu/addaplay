@@ -47,6 +47,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  getActivity: () => request<{ online: number; playing_now: number }>('/api/v1/activity'),
+
   listGames: (category?: string) =>
     request<{ categories: GameCategory[]; games: GameCatalogItem[]; total: number }>(
       `/api/v1/games${category && category !== 'all' ? `?category=${encodeURIComponent(category)}` : ''}`

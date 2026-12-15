@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.games.base import GameError
 from app.schemas.rooms import WSClientEnvelope
+from app.services.presence_manager import PresenceManager
 from app.services.rate_limiter import SocketRateLimiter
 from app.services.room_manager import RoomManager, utcnow_iso
 
@@ -39,6 +40,7 @@ async def room_websocket(
     websocket: WebSocket,
     room_code: str,
     token: str | None = Query(default=None),
+    client_id: str | None = Query(default=None),
 ) -> None:
     if not _is_origin_allowed(websocket):
         await websocket.close(code=1008, reason="ORIGIN_NOT_ALLOWED")
@@ -50,8 +52,9 @@ async def room_websocket(
 
     already_accepted = False
     auth_token = token
+    resolved_client_id = client_id
 
-    # Preferred secure flow: client connects without token in URL and sends {"type": "auth", "payload": {"token": "..."}}
+    # Preferred secure flow: client connects without token in URL and sends {"type": "auth", "payload": {"token": "...", "client_id": "..."}}
     if not auth_token:
         await websocket.accept()
         already_accepted = True
@@ -63,6 +66,9 @@ async def room_websocket(
             auth_envelope = WSClientEnvelope.model_validate(json.loads(raw_auth))
             if auth_envelope.type == "auth" and isinstance(auth_envelope.payload.get("token"), str):
                 auth_token = auth_envelope.payload["token"]
+                raw_cid = auth_envelope.payload.get("client_id")
+                if isinstance(raw_cid, str) and not resolved_client_id:
+                    resolved_client_id = raw_cid
         except (asyncio.TimeoutError, json.JSONDecodeError, ValidationError, WebSocketDisconnect):
             await websocket.send_json(
                 {
@@ -80,7 +86,11 @@ async def room_websocket(
 
     try:
         room, player_id = await manager.connect_socket(
-            room_code, auth_token, websocket, already_accepted=already_accepted
+            room_code,
+            auth_token,
+            websocket,
+            already_accepted=already_accepted,
+            client_id=resolved_client_id,
         )
     except GameError as exc:
         if not already_accepted:
@@ -176,4 +186,79 @@ async def room_websocket(
     except Exception:
         pass
     finally:
-        asyncio.create_task(manager.disconnect_socket(room, player_id, websocket))
+        try:
+            await asyncio.shield(manager.disconnect_socket(room, player_id, websocket))
+        except (asyncio.CancelledError, Exception):
+            pass
+
+
+@router.websocket("/ws/presence")
+async def presence_websocket(
+    websocket: WebSocket,
+    client_id: str | None = Query(default=None),
+) -> None:
+    """Lightweight real-time presence channel broadcasting aggregate online & playing counts."""
+    if not _is_origin_allowed(websocket):
+        await websocket.close(code=1008, reason="ORIGIN_NOT_ALLOWED")
+        return
+
+    presence: PresenceManager = websocket.app.state.presence_manager
+    max_bytes: int = websocket.app.state.settings.max_ws_payload_bytes
+    limiter = SocketRateLimiter()
+
+    await websocket.accept()
+
+    conn_id: str | None = None
+    try:
+        resolved_client_id = client_id
+        pending_ping = False
+
+        if not resolved_client_id:
+            try:
+                raw_first = await asyncio.wait_for(websocket.receive_text(), timeout=3.0)
+                if len(raw_first.encode("utf-8")) > max_bytes:
+                    await websocket.close(code=1009, reason="PAYLOAD_TOO_LARGE")
+                    return
+                first_env = WSClientEnvelope.model_validate(json.loads(raw_first))
+                if first_env.type == "hello" and isinstance(first_env.payload.get("client_id"), str):
+                    resolved_client_id = first_env.payload["client_id"]
+                elif first_env.type == "ping":
+                    pending_ping = True
+            except asyncio.TimeoutError:
+                # Register anonymous guest listener if client didn't send an explicit hello frame
+                pass
+            except (json.JSONDecodeError, ValidationError):
+                pass
+
+        conn_id, _ = await presence.connect(websocket, resolved_client_id)
+
+        if pending_ping:
+            await websocket.send_json({"type": "pong", "timestamp": utcnow_iso(), "payload": {}})
+
+        while True:
+            raw_text = await websocket.receive_text()
+            if len(raw_text.encode("utf-8")) > max_bytes:
+                continue
+            if not limiter.allow_message():
+                continue
+
+            try:
+                envelope = WSClientEnvelope.model_validate(json.loads(raw_text))
+            except (json.JSONDecodeError, ValidationError):
+                continue
+
+            if envelope.type == "ping":
+                await presence.heartbeat(conn_id)
+                await websocket.send_json({"type": "pong", "timestamp": utcnow_iso(), "payload": {}})
+            elif envelope.type == "hello":
+                await presence.heartbeat(conn_id)
+    except (WebSocketDisconnect, asyncio.CancelledError):
+        pass
+    except Exception:
+        pass
+    finally:
+        if conn_id is not None:
+            try:
+                await asyncio.shield(presence.disconnect(conn_id))
+            except (asyncio.CancelledError, Exception):
+                pass

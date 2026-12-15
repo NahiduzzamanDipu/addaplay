@@ -1,8 +1,9 @@
-const CACHE_NAME = 'addaplay-shell-v2';
+const CACHE_NAME = 'addaplay-shell-v3';
 const SHELL_URLS = [
   '/',
   '/manifest.webmanifest',
-  '/favicon.svg?v=3',
+  '/favicon.svg?v=5',
+  '/icons/aurora-icon.svg',
   '/apple-touch-icon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

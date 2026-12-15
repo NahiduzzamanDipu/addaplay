@@ -88,7 +88,7 @@ export const CreateRoomPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-xl px-3.5 sm:px-4 py-5 sm:py-10">
+      <div className="page-editorial page-editorial-narrow mx-auto max-w-xl px-3.5 sm:px-4 py-5 sm:py-10">
         <div className="text-center mb-5 sm:mb-7">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-bold text-amber-400 mb-2">
             <Sparkles className="w-3.5 h-3.5" />
@@ -132,7 +132,7 @@ export const CreateRoomPage: React.FC = () => {
                 <Users className="w-4 h-4 text-amber-400" />
                 {t('playerLimit')}
               </label>
-              <span className="font-display text-lg sm:text-xl font-bold text-amber-400">{maxPlayers}</span>
+              <span className="font-display text-lg sm:text-xl font-bold text-amber-400">{selectedGame === 'ludo' ? Math.min(maxPlayers, 6) : maxPlayers}</span>
             </div>
             {selectedGame === 'ludo' && <p className="mb-2 text-[11px] font-medium text-[var(--text-secondary)]">{pick('Maximum 6 players · 1 player is in the room', 'সর্বোচ্চ ৬ জন · রুমে এখন ১ জন')}</p>}
             <input

@@ -6,7 +6,7 @@ import type {
   RoomPlayer,
   RoomSummary,
 } from '../types';
-import { clearRoomSession, getRoomSession } from '../lib/session';
+import { clearRoomSession, getOrCreateClientId, getRoomSession } from '../lib/session';
 import { soundEngine } from '../lib/sound';
 
 export type SocketConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'closed';
@@ -101,8 +101,13 @@ export const useRoomStore = create<RoomStoreState>((set, get) => {
 
     ws.onopen = () => {
       if (activeWs !== ws) return;
-      // Send room session token in the first WS message instead of URL query string
-      ws.send(JSON.stringify({ type: 'auth', payload: { token: session.sessionToken } }));
+      // Send room session token + anonymous client_id in the first WS message instead of URL query string
+      ws.send(
+        JSON.stringify({
+          type: 'auth',
+          payload: { token: session.sessionToken, client_id: getOrCreateClientId() },
+        })
+      );
       reconnectAttempts = 0;
       set({ connectionState: 'connected', errorBanner: null });
       heartbeatTimer = window.setInterval(() => {

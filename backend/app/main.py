@@ -18,7 +18,8 @@ from app.config import Settings, get_settings
 from app.db.base import create_engine_and_sessionmaker, init_db
 from app.db.seed import seed_builtin_packs
 from app.games.bootstrap import register_all_games
-from app.services.rate_limiter import IPRateLimiter
+from app.services.presence_manager import PresenceManager
+from app.services.rate_limiter import IPRateLimiter, enforce_ip_rate_limit
 from app.services.room_manager import RoomManager
 from app.services.state_store import build_state_store
 
@@ -112,15 +113,23 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             await seed_builtin_packs(session)
 
         state_store = await build_state_store(settings.redis_url)
+        presence_manager = PresenceManager(
+            ttl_seconds=settings.presence_ttl_seconds,
+            sweep_interval_seconds=settings.presence_sweep_interval_seconds,
+            redis_client=getattr(state_store, "_client", None),
+        )
+        presence_manager.start()
         room_manager = RoomManager(
             settings=settings,
             session_factory=session_factory,
             state_store=state_store,
+            presence_manager=presence_manager,
         )
 
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = session_factory
+        app.state.presence_manager = presence_manager
         app.state.room_manager = room_manager
         app.state.ip_rate_limiter = IPRateLimiter()
 
@@ -132,6 +141,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         finally:
             if hasattr(app.state, "room_manager") and app.state.room_manager is not None:
                 await app.state.room_manager.shutdown()
+            if hasattr(app.state, "presence_manager") and app.state.presence_manager is not None:
+                await app.state.presence_manager.shutdown()
             await engine.dispose()
 
     app = FastAPI(
@@ -167,6 +178,14 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             "environment": settings.environment,
             "state_store": store_kind,
         }
+
+    @app.get("/api/v1/activity", tags=["activity"])
+    async def community_activity(request: Request) -> dict[str, int]:
+        enforce_ip_rate_limit(request, "activity_get", rate_per_min=120, burst=40)
+        pm: PresenceManager | None = getattr(app.state, "presence_manager", None)
+        if pm is None:
+            return {"online": 0, "playing_now": 0}
+        return await pm.get_counts()
 
     app.include_router(games_router)
     app.include_router(packs_router)

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     reconnect_grace_seconds: float = 90.0
     host_reconnect_grace_seconds: float = 15.0
     room_idle_ttl_seconds: float = 600.0
+    presence_ttl_seconds: float = 45.0
+    presence_sweep_interval_seconds: float = 10.0
     countdown_seconds: float = 3.0
     max_rooms: int = 500
     max_custom_packs: int = 200

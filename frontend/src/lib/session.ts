@@ -10,6 +10,10 @@ export interface StoredRoomSession {
 const SESSION_PREFIX = 'addaplay_room_session_';
 const LAST_ROOM_KEY = 'addaplay_last_room';
 const CREATOR_TOKEN_KEY = 'addaplay_creator_token';
+const CLIENT_ID_KEY = 'addaplay_client_id';
+const CLIENT_ID_PATTERN = /^[A-Za-z0-9_-]{4,64}$/;
+
+let memoryClientId: string | null = null;
 
 export function saveRoomSession(session: StoredRoomSession): void {
   const code = session.roomCode.toUpperCase();
@@ -74,5 +78,28 @@ export function getOrCreateCreatorToken(): string {
     return token;
   } catch {
     return 'anonymous-device';
+  }
+}
+
+export function getOrCreateClientId(): string {
+  try {
+    const existing = localStorage.getItem(CLIENT_ID_KEY);
+    if (existing && CLIENT_ID_PATTERN.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `ap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    localStorage.setItem(CLIENT_ID_KEY, generated);
+    return generated;
+  } catch {
+    if (!memoryClientId) {
+      memoryClientId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `ap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    }
+    return memoryClientId;
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Languages, Moon, Plus, Sun, Trash2, Vibrate, Volume2 } from 'lucide-react';
+import { Languages, Plus, Sun, Trash2, Vibrate, Volume2 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { PartyButton } from '../components/ui/Primitives';
 import { api, ApiError } from '../lib/api';
@@ -9,8 +9,6 @@ import type { ContentPack } from '../types';
 export const SettingsPage: React.FC = () => {
   const { t, pick } = useT();
   const {
-    theme,
-    setTheme,
     language,
     setLanguage,
     soundEnabled,
@@ -130,32 +128,13 @@ export const SettingsPage: React.FC = () => {
 
         {/* App Preferences */}
         <div className="glass-card rounded-2xl sm:rounded-[2rem] p-4 sm:p-6 grid gap-4 sm:gap-5 sm:grid-cols-2">
-          <div>
-            <div className="text-xs sm:text-sm font-bold mb-2">{t('themeLabel')}</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setTheme('dark')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
-                  theme === 'dark'
-                    ? 'border-violet-400 bg-violet-600/20'
-                    : 'border-[var(--border-subtle)]'
-                }`}
-              >
-                <Moon className="w-4 h-4 text-violet-400" />
-                {t('darkMode')}
-              </button>
-              <button
-                onClick={() => setTheme('light')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3 text-xs font-bold cursor-pointer ${
-                  theme === 'light'
-                    ? 'border-amber-400 bg-amber-500/20'
-                    : 'border-[var(--border-subtle)]'
-                }`}
-              >
-                <Sun className="w-4 h-4 text-amber-400" />
-                {t('lightMode')}
-              </button>
+          <div className="aurora-settings-card">
+            <span className="aurora-settings-icon"><Sun className="w-5 h-5" /></span>
+            <div>
+              <div className="text-xs sm:text-sm font-bold">Aurora Play</div>
+              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{pick('A bright, light theme for every game night.', 'প্রতিটি গেম নাইটের জন্য উজ্জ্বল লাইট থিম।')}</p>
             </div>
+            <span className="aurora-settings-state">{pick('LIGHT', 'লাইট')}</span>
           </div>
 
           <div>

@@ -3,7 +3,7 @@ import type { Language } from '../types';
 export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   en: {
     brand: 'AddaPlay',
-    brandTag: 'Party Games for Real Hangouts',
+    brandTag: 'Your Adda. Your People. Endless Games.',
     navHome: 'Home',
     navGames: 'Games',
     navHowToPlay: 'How to Play',
@@ -135,10 +135,14 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     customBadge: 'Custom',
     footerNote: 'Crafted for Bangladeshi cousins, families & unforgettable living-room game nights.',
     developerRole: 'Developer',
+    liveOnline: 'Online',
+    livePlayingNow: 'Playing Now',
+    livePlayingShort: 'Playing',
+    liveConnecting: 'Connecting to live community activity…',
   },
   bn: {
     brand: 'আড্ডাপ্লে',
-    brandTag: 'রুমভর্তি মানুষ, একসাথে জমে ওঠা খেলা',
+    brandTag: 'আপনার আড্ডা। আপনার মানুষ। অফুরন্ত খেলা।',
     navHome: 'হোম',
     navGames: 'সব খেলা',
     navHowToPlay: 'কীভাবে খেলবেন',
@@ -270,6 +274,10 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     customBadge: 'কাস্টম',
     footerNote: 'বাংলাদেশি কাজিন, পরিবার ও বন্ধুদের জমজমাট আড্ডার জন্য ভালোবাসায় তৈরি।',
     developerRole: 'ডেভেলপার',
+    liveOnline: 'অনলাইন',
+    livePlayingNow: 'এখন খেলছে',
+    livePlayingShort: 'খেলছে',
+    liveConnecting: 'লাইভ কমিউনিটি তথ্য যুক্ত হচ্ছে…',
   },
 };
 

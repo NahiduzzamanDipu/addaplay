@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Clock3, Dices, Search, UsersRound } from 'lucide-react';
+import { ArrowRight, Brain, Clock3, Dices, Gamepad2, Search, Sparkles, UsersRound } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { PartyButton, SkeletonCard } from '../components/ui/Primitives';
 import { GameArtwork } from '../lib/avatars';
@@ -29,6 +29,12 @@ export const GamesLibraryPage: React.FC = () => {
     });
   }, [games, selectedCategory, playableOnly, query]);
   const setCategory = (id: string) => { const next = new URLSearchParams(searchParams); if (id === 'all') next.delete('category'); else next.set('category', id); setSearchParams(next); };
+  const categoryIcon = (id: string) => {
+    if (id.includes('quiz') || id.includes('knowledge')) return Brain;
+    if (id.includes('funny') || id.includes('party')) return Sparkles;
+    if (id.includes('social') || id.includes('team')) return UsersRound;
+    return Gamepad2;
+  };
 
   return <AppShell>
     <div className="catalog-page">
@@ -41,8 +47,8 @@ export const GamesLibraryPage: React.FC = () => {
         <button type="button" onClick={() => setPlayableOnly((value) => !value)} className={`catalog-toggle ${playableOnly ? 'selected' : ''}`} aria-pressed={playableOnly}><span className="toggle-mark" />{t('playableNow')}</button>
       </div>
       <div className="catalog-filters" role="group" aria-label={pick('Filter by category', 'ধরন অনুযায়ী বাছুন')}>
-        <button type="button" onClick={() => setCategory('all')} className={selectedCategory === 'all' ? 'selected' : ''}>{t('allCategories')}</button>
-        {categories.map((category) => <button type="button" key={category.id} onClick={() => setCategory(category.id)} className={selectedCategory === category.id ? 'selected' : ''}>{pick(category.name_en, category.name_bn)}</button>)}
+        <button type="button" onClick={() => setCategory('all')} className={selectedCategory === 'all' ? 'selected' : ''}><Dices aria-hidden="true" />{t('allCategories')}</button>
+        {categories.map((category) => { const Icon = categoryIcon(category.id); return <button type="button" key={category.id} onClick={() => setCategory(category.id)} className={selectedCategory === category.id ? 'selected' : ''}><Icon aria-hidden="true" />{pick(category.name_en, category.name_bn)}</button>; })}
       </div>
       {loading ? <div className="catalog-grid">{[1,2,3,4,5,6].map((i) => <SkeletonCard key={i} className="h-72" />)}</div> : filtered.length ? <div className="catalog-grid">
         {filtered.map((game, index) => <article key={game.id} className="catalog-card">

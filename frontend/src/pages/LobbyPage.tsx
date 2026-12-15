@@ -168,7 +168,7 @@ const LobbyInner: React.FC = () => {
                   <div className="relative">
                     <PlayerAvatar avatarId={p.avatar_id} size="sm" highlight={p.is_host} />
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0719] ${
+                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${
                         p.connection_status === 'connected'
                           ? 'bg-emerald-400'
                           : p.connection_status === 'reconnecting'

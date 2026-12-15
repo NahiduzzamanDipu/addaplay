@@ -9,7 +9,6 @@ import {
   Home,
   Languages,
   Menu,
-  Moon,
   Plus,
   QrCode,
   Settings,
@@ -20,13 +19,14 @@ import {
 } from 'lucide-react';
 import { usePrefsStore, useT } from '../../store/usePrefsStore';
 import { getLastActiveSession } from '../../lib/session';
+import { LiveActivityBar } from './LiveActivityBar';
 
 export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolean }> = ({
   children,
   hideFooter = false,
 }) => {
   const { t, lang, pick } = useT();
-  const { theme, toggleTheme, toggleLanguage, soundEnabled, setSoundEnabled } = usePrefsStore();
+  const { toggleLanguage, soundEnabled, setSoundEnabled } = usePrefsStore();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -48,6 +48,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="shell-header sticky top-0 z-40 border-b backdrop-blur-xl">
+        <LiveActivityBar />
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-2 sm:gap-3 px-4 sm:px-7 py-3 sm:py-4">
           <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
             <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-full group-hover:rotate-6 transition-transform">
@@ -117,17 +118,10 @@ export const AppShell: React.FC<{ children: React.ReactNode; hideFooter?: boolea
               )}
             </button>
 
-            <button
-              onClick={toggleTheme}
-              className="utility-button inline-flex min-h-9 min-w-9 sm:min-h-10 sm:min-w-10 items-center justify-center rounded-xl p-1.5 sm:p-2 hover:border-violet-400/60 cursor-pointer"
-              aria-label="Toggle light or dark theme"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-violet-600" />
-              )}
-            </button>
+            <span className="aurora-theme-mark hidden sm:inline-flex" title={pick('Aurora Play · light theme', 'অরোরা প্লে · লাইট থিম')}>
+              <Sun className="w-4 h-4" aria-hidden="true" />
+              <span>Aurora</span>
+            </span>
 
             <button
               onClick={() => setMenuOpen((v) => !v)}

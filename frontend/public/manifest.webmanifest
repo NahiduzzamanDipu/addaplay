@@ -4,10 +4,16 @@
   "description": "Your Adda. Your People. Endless Games. Multiplayer party games for Bangladeshi cousins, families & friends.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#102326",
-  "theme_color": "#F07852",
+  "background_color": "#F8FAFC",
+  "theme_color": "#F8FAFC",
   "orientation": "portrait-primary",
   "icons": [
+    {
+      "src": "/icons/aurora-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
