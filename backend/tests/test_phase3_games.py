@@ -651,7 +651,20 @@ def test_all_13_games_initialize_cleanly_with_25_players():
 
         game_players, game_player_map = _make_players(6 if entry["id"] == "ludo" else 25)
         engine.validate_start(game_players, settings)
-        tr = engine.initialize(game_players, settings, {})
+        content = {}
+        if entry["id"] == "guess_the_spy":
+            content = {"word_pairs": [{
+                "id": "test-pair",
+                "category_en": "Test",
+                "category_bn": "পরীক্ষা",
+                "common_word_en": "Mango",
+                "common_word_bn": "আম",
+                "common_aliases": ["mango", "aam"],
+                "spy_word_en": "Jackfruit",
+                "spy_word_bn": "কাঁঠাল",
+                "difficulty": "easy",
+            }]}
+        tr = engine.initialize(game_players, settings, content)
         pub = engine.serialize_public_state(tr.state, game_player_map)
         priv = engine.serialize_private_state(tr.state, game_players[0].id)
         assert pub["game_id"] == entry["id"]

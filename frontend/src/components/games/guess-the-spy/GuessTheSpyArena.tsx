@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   CheckCircle2,
   Eye,
@@ -13,6 +13,7 @@ import {
   SkipForward,
   Vote,
 } from 'lucide-react';
+import './GuessTheSpyArena.css';
 import { PartyButton, TimerPill } from '../../ui/Primitives';
 import { PlayerAvatar } from '../../../lib/avatars';
 import { soundEngine } from '../../../lib/sound';
@@ -37,12 +38,15 @@ export const GuessTheSpyArena: React.FC<Props> = ({
   sendAction,
 }) => {
   const { t, pick } = useT();
+  const reduceMotion = useReducedMotion();
   const [peeking, setPeeking] = useState(false);
   const [hintText, setHintText] = useState('');
   const [selectedVote, setSelectedVote] = useState<string | null>(null);
   const [spyGuessText, setSpyGuessText] = useState('');
 
   const phase = String(publicState.phase || 'SECRET_REVEAL');
+  const gameSettings = (publicState.settings as Record<string, unknown>) || {};
+  const allowHostSkipTurn = gameSettings.allow_host_skip_turn !== false;
   const roundNumber = Number(publicState.round_number || 1);
   const spyCountTotal = Number(publicState.spy_count_total || 1);
   const aliveIds = (publicState.alive_ids as string[]) || [];
@@ -55,7 +59,6 @@ export const GuessTheSpyArena: React.FC<Props> = ({
   const tiedIds = (publicState.tied_ids as string[]) || [];
   const readyToVoteIds = (publicState.ready_to_vote_ids as string[]) || [];
   const lastElim = publicState.last_elimination as Record<string, unknown> | null;
-  const spyReview = publicState.spy_review_info as Record<string, unknown> | null;
   const spyLastGuessPlayerId = publicState.spy_last_guess_player_id as string | null;
 
   const isSpy = Boolean(privateState.is_spy);
@@ -67,12 +70,24 @@ export const GuessTheSpyArena: React.FC<Props> = ({
   const hasConfirmed = Boolean(privateState.has_confirmed_word);
   const myVoteTarget = privateState.my_vote_target_id as string | null;
   const canSubmitSpyGuess = Boolean(privateState.can_submit_spy_guess);
-  const canReviewSpyGuess = Boolean(privateState.can_review_spy_guess);
 
   const playerMap = Object.fromEntries(players.map((p) => [p.id, p]));
   const currentTurnPlayer = currentTurnId ? playerMap[currentTurnId] : null;
   const isMyHintTurn = phase === 'HINT_ROUND' && currentTurnId === you.id;
   const roundHints = hints.filter((h) => h.round_number === roundNumber);
+  const phaseSteps = [
+    { id: 'SECRET_REVEAL', en: 'Secret word', bn: 'গোপন শব্দ' },
+    { id: 'HINT_ROUND', en: 'Hints', bn: 'ইঙ্গিত' },
+    { id: 'DISCUSSION', en: 'Discussion', bn: 'আলোচনা' },
+    { id: 'VOTING', en: 'Secret vote', bn: 'গোপন ভোট' },
+    { id: 'ELIMINATION_REVEAL', en: 'Reveal', bn: 'রহস্য উন্মোচন' },
+  ];
+  const phaseStepIndex = phase === 'TIE_DISCUSSION' || phase === 'REVOTE'
+    ? 3
+    : phase === 'SPY_LAST_GUESS'
+      ? 4
+      : phaseSteps.findIndex((step) => step.id === phase);
+  const noElimination = Boolean(lastElim?.no_elimination);
 
   const handleTogglePeek = () => {
     soundEngine.cardFlip();
@@ -80,21 +95,21 @@ export const GuessTheSpyArena: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="spy-arena space-y-4 sm:space-y-5">
       {/* Classified Dossier Theme Banner */}
-      <div className="rounded-3xl border border-amber-400/35 bg-gradient-to-r from-slate-950 via-indigo-950 to-rose-950 p-4 text-white shadow-xl">
+      <div className="spy-hero rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-400">
+            <div className="spy-kicker flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.16em]">
               <Fingerprint className="w-4 h-4" />
               <span>
                 {pick('OPERATION: GUESS THE SPY', 'অপারেশন: গোয়েন্দা ধরো')} · R{roundNumber}
               </span>
             </div>
-            <div className="text-xs text-slate-300 mt-1">
-              {pick('Category:', 'বিষয়:')} <strong className="text-white">{pick(catEn, catBn)}</strong> ·{' '}
+            <div className="spy-hero-meta mt-1 text-xs">
+              {pick('Category:', 'বিষয়:')} <strong>{pick(catEn, catBn)}</strong> ·{' '}
               {aliveIds.length} {pick('alive', 'সক্রিয়')} ·{' '}
-              <strong className="text-amber-300">
+              <strong className="spy-spy-count">
                 🕵️ {spyCountTotal} {pick(spyCountTotal === 1 ? 'Spy' : 'Spies', 'জন স্পাই')}
               </strong>
             </div>
@@ -103,18 +118,27 @@ export const GuessTheSpyArena: React.FC<Props> = ({
         </div>
       </div>
 
+      <nav className="spy-phase-track" aria-label={pick('Game progress', 'খেলার অগ্রগতি')}>
+        {phaseSteps.map((step, index) => (
+          <div key={step.id} className={`spy-phase-step ${index === phaseStepIndex ? 'is-current' : ''} ${index < phaseStepIndex ? 'is-complete' : ''}`} aria-current={index === phaseStepIndex ? 'step' : undefined}>
+            <span className="spy-phase-dot" aria-hidden="true">{index < phaseStepIndex ? '✓' : index + 1}</span>
+            <span>{pick(step.en, step.bn)}</span>
+          </div>
+        ))}
+      </nav>
+
       {/* Persistent Compact Privacy Card (peek anytime during game!) */}
       <div
-        className={`relative overflow-hidden rounded-[2rem] border-2 p-5 transition-all shadow-xl ${
+        className={`spy-secret-card relative overflow-hidden rounded-3xl border p-4 sm:p-5 transition-all ${
           peeking
             ? isSpy
-              ? 'border-rose-500 bg-gradient-to-br from-rose-950 via-red-950 to-amber-950 text-white'
-              : 'border-emerald-400 bg-gradient-to-br from-slate-900 via-indigo-950 to-emerald-950 text-white'
-            : 'border-amber-400/40 bg-gradient-to-br from-slate-900 to-indigo-950 text-white'
+              ? 'is-revealed is-spy'
+              : 'is-revealed is-civilian'
+            : 'is-hidden'
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+          <span className="spy-private-label inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold tracking-wide">
             {peeking
               ? isSpy
                 ? t('spyDossierBadge')
@@ -124,7 +148,8 @@ export const GuessTheSpyArena: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleTogglePeek}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold hover:bg-white/25 cursor-pointer"
+            aria-pressed={peeking}
+            className="spy-reveal-toggle inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer"
           >
             {peeking ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             {peeking ? t('hideCard') : t('holdToPeek')}
@@ -136,19 +161,20 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             key="revealed"
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
             className="py-4 text-center"
           >
             {isSpy && (
-              <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500/30 border border-rose-400 px-3 py-1 text-xs font-extrabold text-rose-200">
+              <div className="spy-role-pill is-spy mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold">
                 <ShieldAlert className="w-4 h-4" />
                 {pick('Blend in! Deduce the common word!', 'মিশে যাও! সবার আসল শব্দটা বুঝে নাও!')}
               </div>
             )}
-            <div className="font-display text-4xl sm:text-5xl font-bold tracking-tight">
+            {!isSpy && <div className="spy-role-pill is-civilian mx-auto mb-2 inline-flex rounded-full border px-3 py-1 text-xs font-extrabold">{pick('CIVILIAN', 'সাধারণ খেলোয়াড়')}</div>}
+            <div className="spy-secret-word font-display text-4xl sm:text-5xl font-bold tracking-tight">
               {pick(wordEn, wordBn)}
             </div>
-            <div className="mt-1 text-sm text-white/75 font-semibold">
+            <div className="spy-word-translation mt-1 text-sm font-semibold">
               {pick(wordBn, wordEn)}
             </div>
           </motion.div>
@@ -160,11 +186,11 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.14 }}
-            className="w-full py-5 flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-amber-400/40 bg-black/25 hover:bg-black/35 cursor-pointer"
+            className="spy-tap-reveal w-full py-5 flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed cursor-pointer"
           >
             <Fingerprint className="w-10 h-10 text-amber-400" />
             <span className="font-display text-base font-bold">{t('holdToPeek')}</span>
-            <span className="text-[11px] text-slate-300">
+            <span className="text-[11px]">
               {pick('Make sure no cousin is peeking at your screen!', 'পাশের কাজিন যেন স্ক্রিন না দেখে!')}
             </span>
           </motion.button>
@@ -173,7 +199,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
       {/* PHASE 1: SECRET REVEAL */}
       {phase === 'SECRET_REVEAL' && (
-        <div className="glass-card rounded-3xl p-5 text-center space-y-4">
+        <div className="spy-phase-panel rounded-3xl p-5 text-center space-y-4">
           <div className="text-sm font-bold text-[var(--text-secondary)]">
             {confirmedIds.length} / {aliveIds.length} {pick('players ready', 'জন দেখে নিয়েছে')}
           </div>
@@ -182,20 +208,21 @@ export const GuessTheSpyArena: React.FC<Props> = ({
               size="lg"
               variant="emerald"
               className="w-full"
+              disabled={!peeking}
               onClick={() => {
                 setPeeking(false);
                 sendAction('confirm_word');
               }}
             >
               <CheckCircle2 className="w-5 h-5" />
-              {t('confirmSeen')}
+              {peeking ? t('confirmSeen') : pick('Reveal your word first', 'আগে নিজের শব্দ দেখে নিন')}
             </PartyButton>
           ) : (
-            <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 px-4 py-3 text-sm font-bold text-emerald-300">
-              ✓ {t('waitingOthers')}
+            <div className="spy-waiting-card rounded-2xl border px-4 py-3 text-sm font-bold">
+              ✓ {pick('Word hidden. Pass the device to the next player.', 'শব্দ লুকানো হয়েছে। পরের খেলোয়াড়কে ডিভাইস দিন।')}
             </div>
           )}
-          {you.is_host && (
+          {you.is_host && allowHostSkipTurn && (
             <PartyButton size="sm" variant="secondary" onClick={() => sendAction('advance_phase')}>
               <FastForward className="w-4 h-4" />
               {pick('Start Hint Round Now (Host)', 'এখনই হিন্ট রাউন্ড শুরু করুন (হোস্ট)')}
@@ -206,10 +233,10 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
       {/* PHASE 2: HINT ROUND */}
       {phase === 'HINT_ROUND' && (
-        <div className="glass-card rounded-3xl p-5 space-y-5">
+        <div className="spy-phase-panel rounded-3xl p-5 space-y-5">
           {currentTurnPlayer && (
             <div
-              className={`rounded-2xl p-4 border flex items-center justify-between gap-3 ${
+              className={`spy-turn-card rounded-2xl p-4 border flex items-center justify-between gap-3 ${
                 isMyHintTurn
                   ? 'border-amber-400 bg-amber-500/15'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
@@ -226,7 +253,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
-              {you.is_host && (
+              {you.is_host && allowHostSkipTurn && (
                 <button
                   type="button"
                   onClick={() => sendAction('skip_turn')}
@@ -239,7 +266,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             </div>
           )}
 
-          {(isMyHintTurn || you.is_host) && (
+          {isMyHintTurn && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -248,7 +275,9 @@ export const GuessTheSpyArena: React.FC<Props> = ({
               }}
               className="flex flex-col sm:flex-row gap-2.5"
             >
+              <label htmlFor="spy-hint-input" className="sr-only">{pick('Your one-sentence hint', 'আপনার এক বাক্যের ইঙ্গিত')}</label>
               <input
+                id="spy-hint-input"
                 type="text"
                 maxLength={60}
                 value={hintText}
@@ -273,7 +302,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
                 {roundHints.map((h, idx) => (
                   <div
                     key={`${h.player_id}-${idx}`}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    className="spy-hint-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 flex items-center justify-between gap-2"
                   >
                     <span className="text-xs font-bold truncate">{h.nickname}</span>
                     <span className="text-xs font-semibold text-amber-300 truncate">
@@ -289,7 +318,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             </div>
           )}
 
-          {you.is_host && (
+          {you.is_host && allowHostSkipTurn && (
             <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--border-subtle)]">
               <PartyButton size="sm" variant="coral" onClick={() => sendAction('start_voting')}>
                 <Vote className="w-4 h-4" />
@@ -306,7 +335,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
       {/* PHASE 3: DISCUSSION OR TIE_DISCUSSION */}
       {(phase === 'DISCUSSION' || phase === 'TIE_DISCUSSION') && (
-        <div className="glass-card rounded-3xl p-6 text-center space-y-4">
+        <div className="spy-phase-panel rounded-3xl p-6 text-center space-y-4">
           <div className="text-4xl">{phase === 'TIE_DISCUSSION' ? '⚖️' : '🗣️'}</div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold">
             {phase === 'TIE_DISCUSSION'
@@ -363,7 +392,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
       {/* PHASE 4: VOTING & REVOTE */}
       {(phase === 'VOTING' || phase === 'REVOTE') && (
-        <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="spy-phase-panel rounded-3xl p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-2xl font-bold">
@@ -382,7 +411,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
             <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-center text-sm font-semibold">
               👻 {pick('You were eliminated—enjoy watching the drama unfold!', 'আপনি বাদ পড়েছেন—দর্শক হিসেবে মজা দেখুন!')}
             </div>
-          ) : myVoteTarget ? (
+          ) : myVoteTarget && !Boolean(privateState.can_change_vote) ? (
             <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/15 p-5 text-center space-y-1">
               <div className="font-display text-lg font-bold text-emerald-300">✓ {t('voteLocked')}</div>
               <div className="text-xs text-[var(--text-secondary)]">
@@ -397,7 +426,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
                   .map((cid) => {
                     const p = playerMap[cid];
                     if (!p) return null;
-                    const active = selectedVote === cid;
+                        const active = selectedVote === cid || (!selectedVote && myVoteTarget === cid);
                     return (
                       <button
                         key={cid}
@@ -431,7 +460,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
                 }}
               >
                 <Vote className="w-5 h-5" />
-                {pick('Confirm Secret Vote', 'গোপন ভোট নিশ্চিত করুন')}
+                {myVoteTarget ? pick('Update Secret Vote', 'গোপন ভোট বদলান') : pick('Confirm Secret Vote', 'গোপন ভোট নিশ্চিত করুন')}
               </PartyButton>
             </div>
           )}
@@ -448,7 +477,7 @@ export const GuessTheSpyArena: React.FC<Props> = ({
 
       {/* HOST TIE DECISION */}
       {phase === 'HOST_TIE_DECISION' && (
-        <div className="glass-card rounded-3xl p-6 text-center space-y-4 border-2 border-amber-400/50">
+        <div className="spy-phase-panel rounded-3xl p-6 text-center space-y-4 border-2 border-amber-400/50">
           <Gavel className="w-10 h-10 text-amber-400 mx-auto" />
           <h2 className="font-display text-2xl font-bold">
             {pick('Persistent Tie! Host Decides', 'পুনরায় ভোটেও টাই! হোস্টের সিদ্ধান্ত')}
@@ -492,18 +521,29 @@ export const GuessTheSpyArena: React.FC<Props> = ({
         <motion.div
           initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="glass-card rounded-3xl p-6 text-center space-y-4 border-2 border-rose-500/40"
+          transition={{ duration: reduceMotion ? 0 : 0.2 }}
+          className="spy-elimination spy-phase-panel rounded-3xl p-6 text-center space-y-4 border-2 border-rose-500/40"
         >
-          <div className="text-5xl">{lastElim.was_spy ? '🕵️‍♂️💥' : '😱☕'}</div>
+          <div className="text-5xl">{noElimination ? '🗳️' : lastElim.was_spy ? '🕵️‍♂️💥' : '😱☕'}</div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold">
-            {String(lastElim.nickname || '')}{' '}
-            {lastElim.was_spy
-              ? pick('WAS A SPY!', 'একজন স্পাই ছিল!')
-              : pick('was INNOCENT!', 'নির্দোষ ছিল!')}
+            {noElimination
+              ? pick('No one was eliminated', 'কাউকে বাদ দেওয়া হয়নি')
+              : <>{String(lastElim.nickname || '')}{' '}{lastElim.was_spy ? pick('WAS A SPY!', 'একজন স্পাই ছিল!') : pick('was INNOCENT!', 'নির্দোষ ছিল!')}</>}
           </h2>
           <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
-            {pick(String(lastElim.quip_en || ''), String(lastElim.quip_bn || ''))}
+            {noElimination
+              ? pick('The vote is in. Review the count, then continue to another round.', 'ভোট গণনা শেষ। ফল দেখে পরের রাউন্ডে যান।')
+              : pick(String(lastElim.quip_en || ''), String(lastElim.quip_bn || ''))}
           </p>
+          {noElimination && Boolean(lastElim.tally) && (
+            <div className="spy-result-tally mx-auto grid max-w-lg grid-cols-2 gap-2">
+              {Object.entries((lastElim.tally || {}) as Record<string, number>).map(([id, count]) => (
+                <div key={id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm">
+                  <span className="truncate font-semibold">{playerMap[id]?.nickname || id}</span><strong>{count}</strong>
+                </div>
+              ))}
+            </div>
+          )}
           {you.is_host && (
             <PartyButton size="lg" variant="primary" onClick={() => sendAction('next_round')}>
               {pick('Start Next Round', 'পরের রাউন্ড শুরু করুন')}
@@ -512,14 +552,14 @@ export const GuessTheSpyArena: React.FC<Props> = ({
         </motion.div>
       )}
 
-      {/* SPY LAST GUESS */}
+      {/* Private spy guess: only the exposed Spy receives the input control. */}
       {phase === 'SPY_LAST_GUESS' && (
-        <div className="rounded-3xl border-2 border-rose-500 bg-gradient-to-br from-rose-950 via-red-950 to-slate-950 p-6 text-white text-center space-y-4 shadow-2xl">
+        <div className="spy-last-guess spy-phase-panel rounded-3xl p-5 sm:p-6 text-center space-y-4">
           <div className="text-4xl">🚨🕵️</div>
-          <h2 className="font-display text-3xl font-bold text-amber-300">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold">
             {t('spyLastGuessTitle')}
           </h2>
-          <p className="text-sm text-rose-100 max-w-md mx-auto">
+          <p className="text-sm max-w-md mx-auto">
             {spyLastGuessPlayerId && playerMap[spyLastGuessPlayerId]
               ? `${playerMap[spyLastGuessPlayerId].nickname}: `
               : ''}
@@ -535,13 +575,15 @@ export const GuessTheSpyArena: React.FC<Props> = ({
               }}
               className="max-w-md mx-auto space-y-3"
             >
+              <label htmlFor="spy-final-guess" className="sr-only">{pick('Guess the civilians’ word', 'সাধারণ খেলোয়াড়দের শব্দ অনুমান করুন')}</label>
               <input
+                id="spy-final-guess"
                 type="text"
                 maxLength={80}
                 value={spyGuessText}
                 onChange={(e) => setSpyGuessText(e.target.value)}
                 placeholder={pick('Type the common word (EN / বাংলা / Banglish)', 'আসল শব্দটি লিখুন (EN / বাংলা / Banglish)')}
-                className="w-full rounded-2xl border border-amber-400/50 bg-black/40 px-4 py-3.5 text-center text-lg font-bold text-white outline-none focus:border-amber-300"
+                className="spy-guess-input w-full rounded-2xl border px-4 py-3.5 text-center text-lg font-bold outline-none"
                 required
               />
               <PartyButton type="submit" size="lg" variant="coral" className="w-full">
@@ -549,58 +591,13 @@ export const GuessTheSpyArena: React.FC<Props> = ({
               </PartyButton>
             </form>
           ) : (
-            <div className="rounded-2xl bg-white/10 p-4 text-sm font-semibold">
+            <div role="status" aria-live="polite" className="spy-waiting-card rounded-2xl border p-4 text-sm font-semibold">
               {pick('Hold your breath! The Spy is typing their final guess...', 'দম বন্ধ করে অপেক্ষা করুন! স্পাই শেষ অনুমান লিখছে...')}
             </div>
           )}
         </div>
       )}
 
-      {/* SPY GUESS REVIEW (Designated Reviewer judges close/Banglish spelling) */}
-      {phase === 'SPY_GUESS_REVIEW' && spyReview && (
-        <div className="glass-card rounded-3xl p-6 text-center space-y-4 border-2 border-amber-400">
-          <h2 className="font-display text-2xl font-bold">{t('spyReviewTitle')}</h2>
-          <div className="grid sm:grid-cols-2 gap-3 max-w-lg mx-auto">
-            <div className="rounded-2xl bg-rose-500/15 border border-rose-400/40 p-4">
-              <div className="text-xs uppercase font-bold text-rose-300">
-                {pick('Spy Guessed', 'স্পাই লিখেছে')}
-              </div>
-              <div className="font-display text-2xl font-bold mt-1">
-                “{String(spyReview.guess_text || '')}”
-              </div>
-            </div>
-            <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-4">
-              <div className="text-xs uppercase font-bold text-emerald-300">
-                {pick('Actual Common Word', 'আসল শব্দ')}
-              </div>
-              <div className="font-display text-2xl font-bold mt-1">
-                {pick(String(spyReview.common_word_en || ''), String(spyReview.common_word_bn || ''))}
-              </div>
-            </div>
-          </div>
-
-          {canReviewSpyGuess ? (
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <PartyButton
-                variant="emerald"
-                onClick={() => sendAction('review_spy_guess', { accept: true })}
-              >
-                ✓ {t('acceptGuess')}
-              </PartyButton>
-              <PartyButton
-                variant="danger"
-                onClick={() => sendAction('review_spy_guess', { accept: false })}
-              >
-                ✕ {t('rejectGuess')}
-              </PartyButton>
-            </div>
-          ) : (
-            <p className="text-sm text-[var(--text-secondary)]">
-              {pick('Designated reviewer is checking if the Banglish guess counts...', 'রিভিউয়ার যাচাই করছেন অনুমানটি সঠিক কিনা...')}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 };

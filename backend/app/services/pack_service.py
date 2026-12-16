@@ -26,6 +26,16 @@ def make_slug(title: str) -> str:
     return f"{base}-{suffix}"
 
 
+def _category_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
+
+
+def prefer_unseen_word_pairs(word_pairs: list[dict[str, Any]], recent_ids: set[str]) -> list[dict[str, Any]]:
+    """Avoid recent repeats when a category has alternatives; never empty a small pack."""
+    fresh = [pair for pair in word_pairs if str(pair.get("id", "")) not in recent_ids]
+    return fresh or word_pairs
+
+
 def serialize_pack(pack: ContentPack, creator_token_hash: str | None = None) -> dict[str, Any]:
     can_edit = (
         not pack.is_builtin
@@ -327,19 +337,16 @@ async def load_game_content(
                     (ContentPack.id == pack_id) | (ContentPack.slug == pack_id)
                 )
             )
-            if pack:
-                stmt = stmt.where(WordPair.pack_id == pack.id)
+            if not pack or pack.game_type != "word_pairs":
+                return {"word_pairs": []}
+            stmt = stmt.where(WordPair.pack_id == pack.id)
         difficulty = settings.get("difficulty", "mixed")
         if difficulty and difficulty != "mixed":
-            filtered_stmt = stmt.where(WordPair.difficulty == difficulty)
-            rows = (await session.scalars(filtered_stmt)).all()
-            if not rows:
-                rows = (await session.scalars(stmt)).all()
-        else:
-            rows = (await session.scalars(stmt)).all()
-
-        if not rows:
-            rows = (await session.scalars(select(WordPair))).all()
+            stmt = stmt.where(WordPair.difficulty == difficulty)
+        rows = list((await session.scalars(stmt)).all())
+        category_id = str(settings.get("category_id", "all"))
+        if category_id and category_id != "all":
+            rows = [row for row in rows if _category_key(row.category_en) == category_id]
 
         return {
             "word_pairs": [

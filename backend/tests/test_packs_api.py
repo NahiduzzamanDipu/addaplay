@@ -87,6 +87,31 @@ def test_seeded_packs_include_all_verbatim_bangla_prompts(client):
         assert required_prompt in all_bn_texts
 
 
+def test_guess_the_spy_word_library_covers_world_and_bangladesh_categories(client):
+    response = client.get("/api/v1/packs", params={"game_type": "word_pairs"})
+    assert response.status_code == 200
+    packs = response.json()["packs"]
+    world_pack = next(pack for pack in packs if pack["slug"] == "world-knowledge-mix")
+    bd_pack = next(pack for pack in packs if pack["slug"] == "bangladesh-special-words")
+    categories = {pair["category_en"] for pair in world_pack["word_pairs"]}
+    assert {
+        "Fruits",
+        "Animals",
+        "Food",
+        "Countries",
+        "Cities",
+        "Sports",
+        "Movies",
+        "Technology",
+        "Professions",
+        "Household Items",
+        "Famous Personalities",
+        "General Knowledge",
+        "Funny Words",
+    } <= categories
+    assert {pair["category_bn"] for pair in bd_pack["word_pairs"]} >= {"বাংলাদেশ স্পেশাল", "মজার শব্দ"}
+
+
 def test_custom_pack_crud_and_creator_ownership(client):
     # Arrange
     owner_headers = {"X-Creator-Token": "device-owner-123"}

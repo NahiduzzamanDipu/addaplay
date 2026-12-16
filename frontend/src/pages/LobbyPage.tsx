@@ -9,6 +9,7 @@ import { soundEngine } from '../lib/sound';
 import { useT } from '../store/usePrefsStore';
 import { useRoomStore } from '../store/useRoomStore';
 import type { ContentPack, GameCatalogItem } from '../types';
+import '../components/games/guess-the-spy/GuessTheSpyLobby.css';
 
 const LobbyInner: React.FC = () => {
   const { t, pick } = useT();
@@ -63,6 +64,22 @@ const LobbyInner: React.FC = () => {
       ? room.selected_game
       : null;
   const matchingPacks = packTypeForGame ? packs.filter((p) => p.game_type === packTypeForGame) : [];
+  const selectedSpyPack = String(settings.pack_id || 'random');
+  const spyWordPairs = matchingPacks
+    .filter((pack) => selectedSpyPack === 'random' || pack.id === selectedSpyPack || pack.slug === selectedSpyPack)
+    .flatMap((pack) => pack.word_pairs || []);
+  const categoryKey = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const spyCategoryOptions = Array.from(
+    new Map(spyWordPairs.map((pair) => [categoryKey(pair.category_en), { id: categoryKey(pair.category_en), en: pair.category_en, bn: pair.category_bn }])).values(),
+  ).sort((a, b) => a.en.localeCompare(b.en));
+  const selectedSpyCategory = String(settings.category_id || 'all');
+  const selectedDifficulty = String(settings.difficulty || 'mixed');
+  const availableSpyPairs = spyWordPairs.filter((pair) =>
+    (selectedSpyCategory === 'all' || categoryKey(pair.category_en) === selectedSpyCategory)
+    && (selectedDifficulty === 'mixed' || pair.difficulty === selectedDifficulty),
+  ).length;
+  const spyContentReady = room.selected_game !== 'guess_the_spy' || packs.length === 0 || availableSpyPairs > 0;
+  const canStartGame = canStart && spyContentReady;
 
   const handleCopyCode = async () => {
     try {
@@ -280,7 +297,7 @@ const LobbyInner: React.FC = () => {
         </div>
 
         {/* Dynamic Game Settings Panel */}
-        <div className="glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 space-y-3.5">
+        <div className={`${room.selected_game === 'guess_the_spy' ? 'spy-lobby-settings' : ''} glass-card rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-5 space-y-3.5`}>
           <div className="flex items-center gap-2 font-display text-base sm:text-xl font-bold">
             <Sliders className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
             {t('gameSettings')}
@@ -296,7 +313,7 @@ const LobbyInner: React.FC = () => {
                 <select
                   disabled={!you.is_host}
                   value={String(settings.pack_id || 'random')}
-                  onChange={(e) => updateSetting('pack_id', e.target.value)}
+                  onChange={(e) => send('host_update_settings', { settings: { pack_id: e.target.value, category_id: 'all' } })}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
                 >
                   <option value="random">{pick('Random Mix (All BD Packs)', 'সব প্যাকের মিক্স')}</option>
@@ -311,6 +328,39 @@ const LobbyInner: React.FC = () => {
 
             {room.selected_game === 'guess_the_spy' && (
               <>
+                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                      {pick('Word category', 'শব্দের ক্যাটাগরি')}
+                    </label>
+                    <select
+                      disabled={!you.is_host || spyCategoryOptions.length === 0}
+                      value={selectedSpyCategory}
+                      onChange={(e) => updateSetting('category_id', e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                    >
+                      <option value="all">{pick('All categories', 'সব ক্যাটাগরি')}</option>
+                      {spyCategoryOptions.map((category) => (
+                        <option key={category.id} value={category.id}>{pick(category.en, category.bn)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                      {pick('Turn order', 'পালার ক্রম')}
+                    </label>
+                    <select
+                      disabled={!you.is_host}
+                      value={String(settings.turn_order_mode || 'random')}
+                      onChange={(e) => updateSetting('turn_order_mode', e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                    >
+                      <option value="random">{pick('Shuffle each round', 'প্রতি রাউন্ডে এলোমেলো')}</option>
+                      <option value="join_order">{pick('Room join order', 'রুমে যোগ দেওয়ার ক্রম')}</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="col-span-2">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
@@ -391,16 +441,103 @@ const LobbyInner: React.FC = () => {
                   </select>
                 </div>
 
-                <label className="col-span-2 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs sm:text-sm font-semibold">
-                  <span>{pick('Spy Last Chance Guess if Caught', 'ধরা পড়লে স্পাইয়ের শেষ অনুমান সুযোগ')}</span>
-                  <input
-                    type="checkbox"
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Discussion Timer', 'আলোচনার টাইমার')}
+                  </label>
+                  <select
                     disabled={!you.is_host}
-                    checked={settings.allow_spy_last_guess !== false}
-                    onChange={(e) => updateSetting('allow_spy_last_guess', e.target.checked)}
-                    className="h-4 w-4 sm:h-5 sm:w-5 accent-violet-500"
-                  />
-                </label>
+                    value={Number(settings.discussion_seconds ?? 60)}
+                    onChange={(e) => updateSetting('discussion_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[30, 45, 60, 90, 120, 180].map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Voting Timer', 'ভোটের টাইমার')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.voting_seconds ?? 45)}
+                    onChange={(e) => updateSetting('voting_seconds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[15, 30, 45, 60, 90, 120, 180].map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Voting rounds', 'ভোটের রাউন্ড')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.max_voting_rounds ?? 8)}
+                    onChange={(e) => updateSetting('max_voting_rounds', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[3, 5, 8, 12, 20].map((rounds) => <option key={rounds} value={rounds}>{rounds}</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Tie-break revotes', 'টাই-ব্রেক ভোট')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={Number(settings.max_tie_break_revotes ?? 1)}
+                    onChange={(e) => updateSetting('max_tie_break_revotes', Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    {[0, 1, 2, 3].map((rounds) => <option key={rounds} value={rounds}>{rounds}</option>)}
+                  </select>
+                </div>
+
+                <div className="col-span-2">
+                  <label className="block text-[11px] sm:text-xs font-bold mb-1 text-[var(--text-secondary)]">
+                    {pick('Persistent tie rule', 'সমান ভোট হলে')}
+                  </label>
+                  <select
+                    disabled={!you.is_host}
+                    value={String(settings.tie_break_rule || 'revote_then_host')}
+                    onChange={(e) => updateSetting('tie_break_rule', e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-70"
+                  >
+                    <option value="revote_then_host">{pick('Host chooses or spares the tied players', 'হোস্ট টাই হওয়া খেলোয়াড় বাছবেন বা কাউকে বাদ দেবেন না')}</option>
+                    <option value="revote_then_no_elimination">{pick('No elimination; begin next round', 'কাউকে বাদ নয়; পরের রাউন্ড')}</option>
+                  </select>
+                </div>
+
+                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {([
+                    ['allow_elimination', 'Eliminate the top-voted player', 'সর্বোচ্চ ভোট পাওয়া খেলোয়াড় বাদ দিন', true],
+                    ['allow_vote_change', 'Allow changing a vote before close', 'ভোট বন্ধ হওয়ার আগে ভোট বদলানো যাবে', false],
+                    ['allow_host_skip_turn', 'Let host skip unfinished turns', 'হোস্ট অসমাপ্ত পালা স্কিপ করতে পারবেন', true],
+                    ['allow_spy_last_guess', 'Give caught Spies one final guess', 'ধরা পড়া স্পাইকে শেষ অনুমানের সুযোগ দিন', true],
+                  ] as const).map(([key, labelEn, labelBn, defaultValue]) => (
+                    <label key={key} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] sm:text-xs font-semibold">
+                      <span>{pick(labelEn, labelBn)}</span>
+                      <input
+                        type="checkbox"
+                        disabled={!you.is_host}
+                        checked={settings[key] === undefined ? defaultValue : settings[key] === true}
+                        onChange={(e) => updateSetting(key, e.target.checked)}
+                        className="h-4 w-4 shrink-0 accent-violet-500"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {packs.length > 0 && availableSpyPairs === 0 && (
+                  <p role="status" className="col-span-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                    {pick('No words match this category and difficulty. Choose another category or difficulty.', 'এই ক্যাটাগরি ও কঠিনতায় শব্দ নেই। অন্য ক্যাটাগরি বা কঠিনতা বেছে নিন।')}
+                  </p>
+                )}
+
               </>
             )}
 
@@ -910,13 +1047,15 @@ const LobbyInner: React.FC = () => {
                 size="lg"
                 variant="emerald"
                 className="w-full"
-                disabled={!canStart}
+                disabled={!canStartGame}
                 onClick={() => send('host_start_game')}
               >
                 <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-                {canStart
+                {canStartGame
                   ? `${t('startGameBtn')} · ${pick(activeGame?.name_en || '', activeGame?.name_bn || '')}`
-                  : t('needMorePlayers', { min: minPlayers })}
+                  : canStart
+                    ? pick('No words match this category and difficulty', 'এই ক্যাটাগরি ও কঠিনতায় কোনো শব্দ নেই')
+                    : t('needMorePlayers', { min: minPlayers })}
               </PartyButton>
             </div>
           ) : (

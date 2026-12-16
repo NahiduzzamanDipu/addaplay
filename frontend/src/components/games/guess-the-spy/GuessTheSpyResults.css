@@ -1,0 +1,39 @@
+.spy-results-hero {
+  border-color: #e4ddce;
+  background:
+    radial-gradient(circle at 18% 10%, #e7e5ff 0, transparent 30%),
+    linear-gradient(125deg, #fffdf7 0%, #f5f3ff 56%, #fff2ea 100%);
+  color: #202b3c;
+  box-shadow: 0 16px 38px #29364a12, inset 0 1px #fff;
+}
+
+.spy-results-hero .text-amber-300 { color: #87631c; }
+.spy-results-hero .text-purple-100\/90 { color: #657286; }
+.spy-results-hero .bg-amber-400\/20 { background: #fff6d9; }
+.spy-results-hero .border-amber-300\/50 { border-color: #e9d9a8; }
+.spy-results-hero .text-amber-300 svg { color: #a47b1b; }
+
+.spy-results-panel { border-color: #e5e8eb; background: #fffdf8; }
+.spy-result-card { min-width: 0; }
+.spy-result-card.is-role { border-color: #ecc6ba; background: #fff5f0; }
+.spy-result-card.is-role > div:first-child { color: #a14d3c; }
+.spy-result-card.is-common-word { border-color: #b6dfd3; background: #f1fbf7; }
+.spy-result-card.is-common-word > div:first-child { color: #176b57; }
+.spy-result-card.is-spy-word { border-color: #e8d59d; background: #fff9e8; }
+.spy-result-card.is-spy-word > div:first-child { color: #80621b; }
+.spy-vote-history { border-color: #e5e8eb; background: #f7f7f4; }
+.spy-results .text-rose-300 { color: #a14d3c; }
+.spy-results .text-emerald-300 { color: #176b57; }
+.spy-results .text-amber-300 { color: #80621b; }
+.spy-results .text-violet-400 { color: #5d50b5; }
+.spy-results .text-amber-200 { color: #755818; }
+.spy-results .bg-rose-500\/25 { background: #fde7e0; }
+.spy-results .text-rose-300.bg-rose-500\/25 { color: #9a4034; }
+.spy-results .bg-emerald-500\/20 { background: #e2f4ed; }
+.spy-results .text-emerald-300.bg-emerald-500\/20 { color: #146a56; }
+.spy-results .bg-amber-500\/20 { background: #fff2c8; }
+.spy-results .text-amber-200.bg-amber-500\/20 { color: #755818; }
+
+@media (max-width: 639px) {
+  .spy-result-card { padding: 14px 10px; }
+}

@@ -1,0 +1,30 @@
+.spy-lobby-settings {
+  border-color: #e5e1d8;
+  background: linear-gradient(150deg, #fffefa, #f8f7f1);
+  box-shadow: 0 14px 34px #29364a0d, inset 0 1px #fff;
+}
+
+.spy-lobby-settings > div:first-child { color: #273249; }
+.spy-lobby-settings > div:first-child svg { color: #6355c7; }
+.spy-lobby-settings select {
+  min-height: 42px;
+  border-color: #e1e3e8;
+  background-color: #fff;
+  color: #273249;
+}
+.spy-lobby-settings select:focus-visible,
+.spy-lobby-settings input:focus-visible,
+.spy-lobby-settings button:focus-visible { outline: 3px solid #6355c7; outline-offset: 2px; }
+.spy-lobby-settings label { color: #465268; }
+.spy-lobby-settings input[type="checkbox"] { accent-color: #6355c7; }
+.spy-lobby-settings .text-amber-400 { color: #80621b; }
+.spy-lobby-settings .text-amber-300 { color: #80621b; }
+.spy-lobby-settings .text-amber-500 { color: #a96523; }
+.spy-lobby-settings .border-amber-400 { border-color: #d7c58e; }
+.spy-lobby-settings .text-amber-900 { color: #765323; }
+.spy-lobby-settings .bg-amber-50 { background: #fff8e4; }
+
+@media (max-width: 560px) {
+  .spy-lobby-settings { border-radius: 22px; }
+  .spy-lobby-settings select { min-height: 44px; }
+}

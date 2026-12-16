@@ -1,25 +1,28 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Crown, RotateCcw, Trophy } from 'lucide-react';
 import { RoomLayout } from '../components/room/RoomLayout';
 import { PartyButton } from '../components/ui/Primitives';
 import { PlayerAvatar } from '../lib/avatars';
 import { useT } from '../store/usePrefsStore';
 import { useRoomStore } from '../store/useRoomStore';
+import '../components/games/guess-the-spy/GuessTheSpyResults.css';
 
 const ResultsInner: React.FC = () => {
   const { t, pick } = useT();
+  const reduceMotion = useReducedMotion();
   const { room, players, you, results, send } = useRoomStore();
 
   useEffect(() => {
+    if (reduceMotion) return;
     confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 } });
     const id = window.setTimeout(() => {
       confetti({ particleCount: 70, angle: 60, spread: 55, origin: { x: 0 } });
       confetti({ particleCount: 70, angle: 120, spread: 55, origin: { x: 1 } });
     }, 350);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [reduceMotion]);
 
   if (!room || !you || !results) return null;
 
@@ -43,12 +46,13 @@ const ResultsInner: React.FC = () => {
   const playerMap = Object.fromEntries(players.map((p) => [p.id, p]));
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-3xl mx-auto">
+    <div className={`space-y-4 sm:space-y-6 max-w-3xl mx-auto ${gameId === 'guess_the_spy' ? 'spy-results' : ''}`}>
       {/* Winner Hero Card */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="rounded-2xl sm:rounded-[2rem] border-2 border-amber-400/60 bg-gradient-to-br from-violet-900 via-purple-900 to-rose-900 p-5 sm:p-9 text-center text-white shadow-2xl space-y-2.5 sm:space-y-3"
+        transition={{ duration: reduceMotion ? 0 : 0.22 }}
+        className={`rounded-2xl sm:rounded-[2rem] border-2 p-5 sm:p-9 text-center shadow-2xl space-y-2.5 sm:space-y-3 ${gameId === 'guess_the_spy' ? 'spy-results-hero' : 'border-amber-400/60 bg-gradient-to-br from-violet-900 via-purple-900 to-rose-900 text-white'}`}
       >
         <div className="mx-auto inline-flex h-12 w-12 sm:h-16 sm:w-16 items-center justify-center rounded-2xl sm:rounded-3xl bg-amber-400/20 border border-amber-300/50">
           <Trophy className="w-6 h-6 sm:w-9 sm:h-9 text-amber-300" />
@@ -69,9 +73,9 @@ const ResultsInner: React.FC = () => {
 
       {/* Guess the Spy Specific Reveal */}
       {gameId === 'guess_the_spy' && (
-        <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="spy-results-panel glass-card rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="grid sm:grid-cols-3 gap-3 text-center">
-            <div className="rounded-2xl bg-rose-500/15 border border-rose-400/40 p-4">
+            <div className="spy-result-card is-role rounded-2xl border p-4">
               <div className="text-xs font-bold uppercase text-rose-300">
                 {pick('The Spy', 'স্পাই ছিল')}
               </div>
@@ -79,7 +83,7 @@ const ResultsInner: React.FC = () => {
                 🕵️ {((results.spy_names as string[]) || []).join(', ')}
               </div>
             </div>
-            <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-4">
+            <div className="spy-result-card is-common-word rounded-2xl border p-4">
               <div className="text-xs font-bold uppercase text-emerald-300">
                 {pick('Common Word', 'সাধারণ শব্দ')}
               </div>
@@ -90,7 +94,7 @@ const ResultsInner: React.FC = () => {
                 {pick(String(results.common_word_bn || ''), String(results.common_word_en || ''))}
               </div>
             </div>
-            <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 p-4">
+            <div className="spy-result-card is-spy-word rounded-2xl border p-4">
               <div className="text-xs font-bold uppercase text-amber-300">
                 {pick('Spy Word', 'স্পাইয়ের শব্দ')}
               </div>
@@ -112,7 +116,7 @@ const ResultsInner: React.FC = () => {
                 {votingHistory.map((vh, idx) => (
                   <div
                     key={idx}
-                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs space-y-1"
+                    className="spy-vote-history rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs space-y-1"
                   >
                     <div className="font-bold text-violet-400">
                       {pick('Round', 'রাউন্ড')} {vh.round_number} {vh.is_revote ? '(Revote)' : ''} · {vh.outcome}

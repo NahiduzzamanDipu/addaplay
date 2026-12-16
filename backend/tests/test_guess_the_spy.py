@@ -196,7 +196,7 @@ def test_guess_the_spy_survival_victory_and_multi_spy_rules():
     assert state["win_reason"] == "spy_survived"
 
 
-def test_guess_the_spy_last_guess_alias_and_host_is_spy_review():
+def test_guess_the_spy_private_final_guess_is_server_checked():
     # Arrange — Host (p1) IS the Spy!
     engine = GuessTheSpyEngine()
     plist, pmap = _make_players(4)
@@ -217,25 +217,18 @@ def test_guess_the_spy_last_guess_alias_and_host_is_spy_review():
 
     assert state["phase"] == "SPY_LAST_GUESS"
     assert state["spy_last_guess_player_id"] == "p1"
+    public_before_guess = engine.serialize_public_state(state, pmap)
+    public_wire = json.dumps(public_before_guess, ensure_ascii=False)
+    assert "Mango" not in public_wire
+    assert "আম" not in public_wire
+    assert "spy_review_info" not in public_before_guess
 
-    # Non-exact Banglish guess enters SPY_GUESS_REVIEW with earliest alive Civilian (p2) as reviewer!
-    tr_review = engine.handle_action(state, "p1", "submit_spy_guess", {"guess": "Fazli Aam"}, True, pmap)
-    assert tr_review.finished is False
-    assert state["phase"] == "SPY_GUESS_REVIEW"
-    assert state["spy_guess_reviewer_id"] == "p2"
-
-    # Host-Spy CANNOT approve their own guess!
-    try:
-        engine.handle_action(state, "p1", "review_spy_guess", {"accept": True}, True, pmap)
-        raise AssertionError("Expected NOT_REVIEWER")
-    except GameError as exc:
-        assert exc.code == "NOT_REVIEWER"
-
-    # Designated Civilian reviewer (p2) accepts close Banglish guess -> Spy steals victory!
-    tr_accept = engine.handle_action(state, "p2", "review_spy_guess", {"accept": True}, False, pmap)
-    assert tr_accept.finished is True
-    assert state["winner_team"] == "spy"
-    assert state["win_reason"] == "spy_guess_accepted"
+    # An unlisted typo cannot be approved by a reviewer and reveal the word.
+    tr_wrong = engine.handle_action(state, "p1", "submit_spy_guess", {"guess": "Fazli Aam"}, True, pmap)
+    assert tr_wrong.finished is True
+    assert state["phase"] == "FINISHED"
+    assert state["winner_team"] == "civilians"
+    assert state["win_reason"] == "spies_eliminated"
 
     # Also verify exact Banglish alias ("aam") steals immediately without review
     state_alias = engine.initialize(plist, {"spy_count": 1, "allow_spy_last_guess": True}, SAMPLE_CONTENT).state
@@ -249,6 +242,121 @@ def test_guess_the_spy_last_guess_alias_and_host_is_spy_review():
     assert tr_alias.finished is True
     assert state_alias["winner_team"] == "spy"
     assert state_alias["win_reason"] == "spy_guessed_word"
+
+
+def test_guess_the_spy_each_caught_spy_gets_one_guess():
+    engine = GuessTheSpyEngine()
+    plist, pmap = _make_players(5)
+    state = engine.initialize(plist, {"spy_count": 2}, SAMPLE_CONTENT).state
+    state["spy_ids"] = ["p4", "p5"]
+    engine.handle_action(state, "p1", "advance_phase", {}, True, pmap)
+    engine.handle_action(state, "p1", "start_voting", {}, True, pmap)
+    for voter in ("p1", "p2", "p3"):
+        engine.handle_action(state, voter, "cast_vote", {"target_id": "p4"}, voter == "p1", pmap)
+    engine.handle_action(state, "p4", "cast_vote", {"target_id": "p1"}, False, pmap)
+    engine.handle_action(state, "p5", "cast_vote", {"target_id": "p1"}, False, pmap)
+
+    assert state["phase"] == "SPY_LAST_GUESS"
+    wrong = engine.handle_action(state, "p4", "submit_spy_guess", {"guess": "not mango"}, False, pmap)
+    assert wrong.finished is False
+    assert state["phase"] == "ELIMINATION_REVEAL"
+    assert "p5" in state["alive_ids"]
+
+    engine.handle_action(state, "p1", "next_round", {}, True, pmap)
+    engine.handle_action(state, "p1", "start_voting", {}, True, pmap)
+    for voter in ("p1", "p2", "p3"):
+        engine.handle_action(state, voter, "cast_vote", {"target_id": "p5"}, voter == "p1", pmap)
+    engine.handle_action(state, "p5", "cast_vote", {"target_id": "p1"}, False, pmap)
+
+    assert state["phase"] == "SPY_LAST_GUESS"
+    right = engine.handle_action(state, "p5", "submit_spy_guess", {"guess": "AAM"}, False, pmap)
+    assert right.finished is True
+    assert state["winner_team"] == "spy"
+
+
+def test_guess_the_spy_host_cannot_submit_another_players_hint_or_skip_when_disabled():
+    engine = GuessTheSpyEngine()
+    plist, pmap = _make_players(4)
+    state = engine.initialize(
+        plist,
+        {"allow_spy_last_guess": False, "allow_host_skip_turn": False, "turn_order_mode": "join_order"},
+        SAMPLE_CONTENT,
+    ).state
+    state["turn_order"] = ["p2", "p3", "p4", "p1"]
+    for pid in pmap:
+        engine.handle_action(state, pid, "confirm_word", {}, pid == "p1", pmap)
+
+    try:
+        engine.handle_action(state, "p1", "submit_hint", {"text": "host speaks for p2"}, True, pmap)
+        raise AssertionError("Expected NOT_YOUR_TURN")
+    except GameError as exc:
+        assert exc.code == "NOT_YOUR_TURN"
+    assert state["hints"] == []
+
+    try:
+        engine.handle_action(state, "p1", "skip_turn", {}, True, pmap)
+        raise AssertionError("Expected SKIP_DISABLED")
+    except GameError as exc:
+        assert exc.code == "SKIP_DISABLED"
+
+
+def test_guess_the_spy_player_counts_and_configuration_validation():
+    engine = GuessTheSpyEngine()
+    for count, spies in ((3, 1), (5, 2), (10, 3), (25, 3)):
+        plist, pmap = _make_players(count)
+        settings = engine.validate_settings({"spy_count": spies}, count)
+        engine.validate_start(plist, settings)
+        state = engine.initialize(plist, settings, SAMPLE_CONTENT).state
+        assert len(state["spy_ids"]) == spies
+        assert set(state["alive_ids"]) == set(pmap)
+
+    small_players, _ = _make_players(3)
+    try:
+        engine.validate_start(small_players, {"spy_count": 2})
+        raise AssertionError("Expected NOT_ENOUGH_PLAYERS")
+    except GameError as exc:
+        assert exc.code == "NOT_ENOUGH_PLAYERS"
+
+    validated = engine.validate_settings(
+        {
+            "turn_timer_seconds": "invalid",
+            "discussion_seconds": 9999,
+            "voting_seconds": -10,
+            "max_voting_rounds": 0,
+            "max_tie_break_revotes": 99,
+            "turn_order_mode": "untrusted-value",
+        },
+        5,
+    )
+    assert validated["turn_timer_seconds"] == 30
+    assert validated["discussion_seconds"] == 300
+    assert validated["voting_seconds"] == 15
+    assert validated["max_voting_rounds"] == 1
+    assert validated["max_tie_break_revotes"] == 3
+    assert validated["turn_order_mode"] == "random"
+
+
+def test_guess_the_spy_vote_only_mode_ends_at_configured_round_limit():
+    engine = GuessTheSpyEngine()
+    plist, pmap = _make_players(4)
+    state = engine.initialize(
+        plist,
+        {"allow_elimination": False, "max_voting_rounds": 1, "allow_spy_last_guess": False},
+        SAMPLE_CONTENT,
+    ).state
+    state["spy_ids"] = ["p4"]
+    engine.handle_action(state, "p1", "advance_phase", {}, True, pmap)
+    engine.handle_action(state, "p1", "start_voting", {}, True, pmap)
+    for voter, target in (("p1", "p4"), ("p2", "p4"), ("p3", "p4"), ("p4", "p1")):
+        transition = engine.handle_action(state, voter, "cast_vote", {"target_id": target}, voter == "p1", pmap)
+
+    assert transition.finished is False
+    assert state["phase"] == "ELIMINATION_REVEAL"
+    assert len(state["alive_ids"]) == 4
+    assert state["voting_history"][-1]["outcome"] == "vote_only"
+    final = engine.handle_action(state, "p1", "next_round", {}, True, pmap)
+    assert final.finished is True
+    assert state["winner_team"] == "civilians"
 
 
 def test_guess_the_spy_websocket_privacy_reconnect_and_history(client):
@@ -270,11 +378,17 @@ def test_guess_the_spy_websocket_privacy_reconnect_and_history(client):
         ws2.receive_json()
         ws3.receive_json()
 
-        # Disable spy_last_guess so eliminating Spy immediately ends match
+        # Select a specific bilingual category and disable the final-guess phase.
         ws1.send_json(
             {
                 "type": "host_update_settings",
-                "payload": {"settings": {"allow_spy_last_guess": False}},
+                "payload": {
+                    "settings": {
+                        "allow_spy_last_guess": False,
+                        "pack_id": "world-knowledge-mix",
+                        "category_id": "animals",
+                    }
+                },
             }
         )
         ws1.send_json({"type": "host_start_game", "payload": {}})
@@ -302,6 +416,8 @@ def test_guess_the_spy_websocket_privacy_reconnect_and_history(client):
         civs = [info for info in players_info if not info[2]["game_private"]["is_spy"]]
         assert len(spies) == 1
         assert len(civs) == 2
+        assert s1["payload"]["game_public"]["category_en"] == "Animals"
+        assert all(info[2]["game_private"]["word_en"] in {"Tiger", "Lion"} for info in players_info)
 
         spy_id, spy_ws, spy_payload = spies[0]
         spy_word_en = spy_payload["game_private"]["word_en"]

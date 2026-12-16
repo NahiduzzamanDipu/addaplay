@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import unicodedata
 from typing import Any
 
 from app.games.base import (
@@ -50,9 +51,24 @@ ELIMINATION_QUIPS_CIVILIAN = [
 
 
 def _normalize_guess(text: str) -> str:
-    cleaned = clean_text(text).lower()
-    cleaned = re.sub(r"[\s\-_'\".,!?]+", "", cleaned)
+    cleaned = unicodedata.normalize("NFKC", clean_text(text)).casefold()
+    cleaned = re.sub(r"[^\w]+", "", cleaned, flags=re.UNICODE)
     return cleaned
+
+
+def _bounded_int(value: Any, default: int, minimum: int, maximum: int) -> int:
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        parsed = default
+    return max(minimum, min(maximum, parsed))
+
+
+def _category_id(value: Any) -> str:
+    text = str(value or "all").casefold().strip()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:64] or "all"
 
 
 def _new_token() -> str:
@@ -68,9 +84,16 @@ class GuessTheSpyEngine(BaseGameEngine):
             "spy_count": 1,
             "difficulty": "mixed",
             "pack_id": "random",
+            "category_id": "all",
             "turn_timer_seconds": 30,
             "discussion_seconds": 60,
             "voting_seconds": 45,
+            "max_voting_rounds": 8,
+            "max_tie_break_revotes": 1,
+            "allow_elimination": True,
+            "allow_vote_change": False,
+            "allow_host_skip_turn": True,
+            "turn_order_mode": "random",
             "allow_spy_last_guess": True,
             "tie_break_rule": "revote_then_host",
             "spy_win_threshold": 2,
@@ -78,26 +101,38 @@ class GuessTheSpyEngine(BaseGameEngine):
 
     def validate_settings(self, settings: dict[str, Any], player_count: int) -> dict[str, Any]:
         base = {**self.default_settings(), **settings}
-        spy_count = max(1, min(3, int(base.get("spy_count", 1))))
+        spy_count = _bounded_int(base.get("spy_count"), 1, 1, 3)
         difficulty = str(base.get("difficulty", "mixed"))
         if difficulty not in ("mixed", "easy", "medium", "hard"):
             difficulty = "mixed"
         tie_break = str(base.get("tie_break_rule", "revote_then_host"))
         if tie_break not in ("revote_then_host", "revote_then_no_elimination"):
             tie_break = "revote_then_host"
-        turn_timer = max(0, min(120, int(base.get("turn_timer_seconds", 30))))
-        discussion_sec = max(15, min(300, int(base.get("discussion_seconds", 60))))
-        voting_sec = max(15, min(180, int(base.get("voting_seconds", 45))))
-        threshold = max(2, min(3, int(base.get("spy_win_threshold", 2))))
+        turn_timer = _bounded_int(base.get("turn_timer_seconds"), 30, 0, 120)
+        discussion_sec = _bounded_int(base.get("discussion_seconds"), 60, 15, 300)
+        voting_sec = _bounded_int(base.get("voting_seconds"), 45, 15, 180)
+        max_rounds = _bounded_int(base.get("max_voting_rounds"), 8, 1, 20)
+        tie_revotes = _bounded_int(base.get("max_tie_break_revotes"), 1, 0, 3)
+        threshold = _bounded_int(base.get("spy_win_threshold"), 2, 2, 3)
+        turn_order = str(base.get("turn_order_mode", "random"))
+        if turn_order not in ("random", "join_order"):
+            turn_order = "random"
 
         return {
             "spy_count": spy_count,
             "difficulty": difficulty,
-            "pack_id": str(base.get("pack_id", "random")),
+            "pack_id": str(base.get("pack_id", "random"))[:80],
+            "category_id": _category_id(base.get("category_id", "all")),
             "turn_timer_seconds": turn_timer,
             "discussion_seconds": discussion_sec,
             "voting_seconds": voting_sec,
-            "allow_spy_last_guess": bool(base.get("allow_spy_last_guess", True)),
+            "max_voting_rounds": max_rounds,
+            "max_tie_break_revotes": tie_revotes,
+            "allow_elimination": base.get("allow_elimination") is not False,
+            "allow_vote_change": base.get("allow_vote_change") is True,
+            "allow_host_skip_turn": base.get("allow_host_skip_turn") is not False,
+            "turn_order_mode": turn_order,
+            "allow_spy_last_guess": base.get("allow_spy_last_guess") is not False,
             "tie_break_rule": tie_break,
             "spy_win_threshold": threshold,
         }
@@ -122,19 +157,11 @@ class GuessTheSpyEngine(BaseGameEngine):
     ) -> EngineTransition:
         word_pairs = content.get("word_pairs") or []
         if not word_pairs:
-            word_pairs = [
-                {
-                    "id": "fallback-mango",
-                    "category_en": "Bangladeshi Fruits",
-                    "category_bn": "দেশি ফল",
-                    "common_word_en": "Mango",
-                    "common_word_bn": "আম",
-                    "common_aliases": ["aam", "am", "mango"],
-                    "spy_word_en": "Jackfruit",
-                    "spy_word_bn": "কাঁঠাল",
-                    "difficulty": "easy",
-                }
-            ]
+            raise GameError(
+                "NO_WORD_PAIRS",
+                "This word pack has no pairs for the selected category and difficulty.",
+                "নির্বাচিত ক্যাটাগরি ও কঠিনতার জন্য এই প্যাকে কোনো শব্দ-জোড়া নেই।",
+            )
 
         chosen_pair = RNG.choice(word_pairs)
         validated = self.validate_settings(settings, len(players))
@@ -142,7 +169,8 @@ class GuessTheSpyEngine(BaseGameEngine):
         max_safe_spies = max(1, (len(players) - 1) // 2)
         spy_ids = RNG.sample(player_ids, min(validated["spy_count"], max_safe_spies))
         turn_order = list(player_ids)
-        RNG.shuffle(turn_order)
+        if validated["turn_order_mode"] == "random":
+            RNG.shuffle(turn_order)
 
         state: dict[str, Any] = {
             "phase": "SECRET_REVEAL",
@@ -162,11 +190,11 @@ class GuessTheSpyEngine(BaseGameEngine):
             "vote_candidates": [],
             "tied_ids": [],
             "is_revote": False,
+            "tie_break_count": 0,
             "voting_history": [],
             "last_elimination": None,
             "spy_last_guess_player_id": None,
             "spy_last_guess_text": None,
-            "spy_guess_reviewer_id": None,
             "winner_team": None,
             "win_reason": None,
             "timer_token": _new_token(),
@@ -210,7 +238,9 @@ class GuessTheSpyEngine(BaseGameEngine):
             if phase != "HINT_ROUND":
                 raise GameError("WRONG_PHASE", "Not currently in the Hint Round.", "এখন হিন্ট দেওয়ার ধাপ নয়।")
             current_pid = self._current_turn_player_id(state)
-            if actor_id != current_pid and not is_host:
+            if actor_id not in state["alive_ids"]:
+                raise GameError("ELIMINATED_CANNOT_ACT", "Eliminated players are spectators.", "বাদ পড়া খেলোয়াড়রা দর্শক হিসেবে দেখবে।")
+            if actor_id != current_pid:
                 raise GameError("NOT_YOUR_TURN", "Wait for your turn to give a hint.", "হিন্ট দেওয়ার জন্য আপনার পালার অপেক্ষা করুন।")
             raw_text = clean_text(str(data.get("text", "")))[:60]
             target_pid = current_pid or actor_id
@@ -231,6 +261,8 @@ class GuessTheSpyEngine(BaseGameEngine):
             self._require_host(is_host)
             if phase != "HINT_ROUND":
                 raise GameError("WRONG_PHASE", "No active hint turn to skip.", "স্কিপ করার মতো কোনো হিন্ট টার্ন চলছে না।")
+            if not state["settings"].get("allow_host_skip_turn", True):
+                raise GameError("SKIP_DISABLED", "The host cannot skip player turns in this game.", "এই খেলায় হোস্ট খেলোয়াড়ের পালা স্কিপ করতে পারবেন না।")
             current_pid = self._current_turn_player_id(state)
             if current_pid:
                 nick = players[current_pid].nickname if current_pid in players else "Player"
@@ -275,6 +307,8 @@ class GuessTheSpyEngine(BaseGameEngine):
             self._require_host(is_host)
             if phase not in ("HINT_ROUND", "DISCUSSION", "TIE_DISCUSSION"):
                 raise GameError("WRONG_PHASE", "Cannot start voting from this phase.", "এই ধাপ থেকে ভোট শুরু করা যাবে না।")
+            if phase == "HINT_ROUND" and not state["settings"].get("allow_host_skip_turn", True):
+                raise GameError("SKIP_DISABLED", "Finish the hint turns before starting the vote.", "ভোটের আগে সব হিন্ট টার্ন শেষ করুন।")
             if phase == "TIE_DISCUSSION":
                 return self._enter_voting(state, candidates=list(state["tied_ids"]), is_revote=True)
             return self._enter_voting(state, candidates=list(state["alive_ids"]), is_revote=False)
@@ -292,7 +326,7 @@ class GuessTheSpyEngine(BaseGameEngine):
                     "Eliminated players cannot vote.",
                     "বাদ পড়া খেলোয়াড়রা ভোট দিতে পারবে না।",
                 )
-            if actor_id in state["votes"]:
+            if actor_id in state["votes"] and not state["settings"].get("allow_vote_change", False):
                 raise GameError(
                     "ALREADY_VOTED",
                     "You have already cast your vote this round.",
@@ -328,6 +362,8 @@ class GuessTheSpyEngine(BaseGameEngine):
             if phase != "HOST_TIE_DECISION":
                 raise GameError("WRONG_PHASE", "Not waiting for a host tie decision.", "এখন টাই-ব্রেক সিদ্ধান্তের ধাপ নয়।")
             decision = str(data.get("decision", ""))
+            if not state["settings"].get("allow_elimination", True) and decision != "no_elimination":
+                raise GameError("ELIMINATION_DISABLED", "Elimination is disabled for this game.", "এই খেলায় খেলোয়াড় বাদ দেওয়ার নিয়ম বন্ধ আছে।")
             if decision == "no_elimination":
                 state["last_elimination"] = {
                     "no_elimination": True,
@@ -351,44 +387,19 @@ class GuessTheSpyEngine(BaseGameEngine):
             state["spy_last_guess_text"] = guess_text
             if self._is_exact_word_match(guess_text, state["word_pair"]):
                 return self._finish_game(state, winner_team="spy", win_reason="spy_guessed_word")
-
-            # Transition to 15s SPY_GUESS_REVIEW so reviewer can approve close/Banglish matches
-            reviewer_id = self._pick_guess_reviewer(state, players)
-            state["spy_guess_reviewer_id"] = reviewer_id
-            state["phase"] = "SPY_GUESS_REVIEW"
-            token = _new_token()
-            state["timer_token"] = token
-            return EngineTransition(
-                state=state,
-                events=[
-                    EngineEvent(
-                        kind="spy_guess_review",
-                        text_en=f"Spy guessed '{guess_text}'. Reviewer can accept close Banglish spelling or reject!",
-                        text_bn=f"স্পাই অনুমান করেছে '{guess_text}'। রিভিউয়ার কাছাকাছি বাংলিশ বানান গ্রহণ বা বাতিল করতে পারবে!",
-                    )
-                ],
-                next_timer=TimerSpec(phase="SPY_GUESS_REVIEW", seconds=15.0, timer_token=token),
-            )
-
-        if action == "review_spy_guess":
-            if phase != "SPY_GUESS_REVIEW":
-                raise GameError("WRONG_PHASE", "No Spy guess awaiting review.", "রিভিউ করার মতো কোনো স্পাই অনুমান নেই।")
-            if actor_id != state["spy_guess_reviewer_id"]:
-                raise GameError(
-                    "NOT_REVIEWER",
-                    "Only the designated reviewer can judge the Spy's guess.",
-                    "শুধুমাত্র নির্ধারিত রিভিউয়ার স্পাইয়ের অনুমান বিচার করতে পারবে।",
-                )
-            accept = bool(data.get("accept", False))
-            if accept:
-                return self._finish_game(state, winner_team="spy", win_reason="spy_guess_accepted")
-            return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
+            return self._continue_after_spy_guess(state, players)
 
         if action in ("advance_phase", "next_round"):
             self._require_host(is_host)
             if phase == "SECRET_REVEAL":
+                pending = [pid for pid in self._connected_alive_ids(state, players) if pid not in state["confirmed_word_ids"]]
+                if pending and not state["settings"].get("allow_host_skip_turn", True):
+                    raise GameError("REVEAL_PENDING", "Wait for every player to reveal their word.", "সবাই নিজের শব্দ দেখে নিশ্চিত করা পর্যন্ত অপেক্ষা করুন।")
                 return self._enter_hint_round(state, players)
             if phase == "HINT_ROUND":
+                current_pid = self._current_turn_player_id(state)
+                if current_pid and not state["settings"].get("allow_host_skip_turn", True):
+                    raise GameError("HINTS_PENDING", "Finish the remaining hint turns first.", "বাকি হিন্ট টার্নগুলো আগে শেষ করুন।")
                 return self._enter_discussion(state)
             if phase == "DISCUSSION":
                 return self._enter_voting(state, candidates=list(state["alive_ids"]), is_revote=False)
@@ -439,10 +450,7 @@ class GuessTheSpyEngine(BaseGameEngine):
             return self._start_next_round(state, players)
 
         if expected_phase == "SPY_LAST_GUESS":
-            return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
-
-        if expected_phase == "SPY_GUESS_REVIEW":
-            return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
+            return self._continue_after_spy_guess(state, players)
 
         return EngineTransition(state=state)
 
@@ -486,9 +494,7 @@ class GuessTheSpyEngine(BaseGameEngine):
             if eligible and all(pid in state["votes"] for pid in eligible):
                 return self._resolve_votes(state, players)
         elif phase == "SPY_LAST_GUESS" and state["spy_last_guess_player_id"] == player_id:
-            return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
-        elif phase == "SPY_GUESS_REVIEW" and state["spy_guess_reviewer_id"] == player_id:
-            state["spy_guess_reviewer_id"] = self._pick_guess_reviewer(state, players)
+            return self._continue_after_spy_guess(state, players)
 
         return EngineTransition(state=state)
 
@@ -502,7 +508,7 @@ class GuessTheSpyEngine(BaseGameEngine):
         current_turn_id = self._current_turn_player_id(state) if phase == "HINT_ROUND" else None
         eligible_voters = self._eligible_voters(state, players) if phase in ("VOTING", "REVOTE") else []
 
-        # Publicly expose word pair ONLY after game is finished or during SPY_GUESS_REVIEW (after Spy already guessed!)
+        # Word text and assignments stay private until the match is finished.
         revealed_word_pair = None
         if phase == "FINISHED":
             revealed_word_pair = {
@@ -512,16 +518,6 @@ class GuessTheSpyEngine(BaseGameEngine):
                 "common_word_bn": state["word_pair"]["common_word_bn"],
                 "spy_word_en": state["word_pair"]["spy_word_en"],
                 "spy_word_bn": state["word_pair"]["spy_word_bn"],
-            }
-
-        spy_review_info = None
-        if phase == "SPY_GUESS_REVIEW":
-            spy_review_info = {
-                "spy_player_id": state["spy_last_guess_player_id"],
-                "guess_text": state["spy_last_guess_text"],
-                "common_word_en": state["word_pair"]["common_word_en"],
-                "common_word_bn": state["word_pair"]["common_word_bn"],
-                "reviewer_id": state["spy_guess_reviewer_id"],
             }
 
         return {
@@ -547,7 +543,7 @@ class GuessTheSpyEngine(BaseGameEngine):
             "voting_history": list(state["voting_history"]),
             "last_elimination": state["last_elimination"],
             "spy_last_guess_player_id": state["spy_last_guess_player_id"],
-            "spy_review_info": spy_review_info,
+            "spy_guess_pending": phase == "SPY_LAST_GUESS",
             "revealed_word_pair": revealed_word_pair,
             "winner_team": state["winner_team"],
             "win_reason": state["win_reason"],
@@ -575,9 +571,9 @@ class GuessTheSpyEngine(BaseGameEngine):
             "can_submit_spy_guess": (
                 state["phase"] == "SPY_LAST_GUESS" and state["spy_last_guess_player_id"] == player_id
             ),
-            "can_review_spy_guess": (
-                state["phase"] == "SPY_GUESS_REVIEW" and state["spy_guess_reviewer_id"] == player_id
-            ),
+            "can_change_vote": state["settings"].get("allow_vote_change", False)
+            and player_id in state["votes"]
+            and state["phase"] in ("VOTING", "REVOTE"),
         }
 
     def build_results(
@@ -606,7 +602,7 @@ class GuessTheSpyEngine(BaseGameEngine):
                 points += 100
             if not is_spy:
                 points += correct_votes.get(p.id, 0) * 25
-            if is_spy and win_reason in ("spy_guessed_word", "spy_guess_accepted"):
+            if is_spy and win_reason == "spy_guessed_word":
                 points += 50
             player_scores.append(
                 {
@@ -626,11 +622,16 @@ class GuessTheSpyEngine(BaseGameEngine):
         spy_label = ", ".join(spy_names) if spy_names else "The Spy"
 
         if winner_team == "spy":
-            if win_reason in ("spy_guessed_word", "spy_guess_accepted"):
+            if win_reason == "spy_guessed_word":
                 summary_en = f"Spy Steals Victory! {spy_label} guessed '{wp['common_word_en']}'!"
                 summary_bn = f"স্পাই বাজিমাত করেছে! {spy_label} আসল শব্দ '{wp['common_word_bn']}' ধরে ফেলেছে!"
                 funny_en = "Peak Bangladeshi Sherlock energy—exposed and STILL stole the win!"
                 funny_bn = "ধরা পড়েও শেষ মুহূর্তে ম্যাচ ছিনিয়ে নিল—অসাধারণ গোয়েন্দাগিরি!"
+            elif win_reason == "vote_majority":
+                summary_en = f"Spy Wins! The hidden team survived the vote-only rounds."
+                summary_bn = f"স্পাই জয়ী! ভোট-নির্ভর রাউন্ডগুলোতে গোপন দল টিকে গেছে।"
+                funny_en = "The clues were close, but the Spy kept the room guessing."
+                funny_bn = "ইঙ্গিত কাছাকাছি ছিল, কিন্তু স্পাই সবাইকে দ্বিধায় রেখেছে।"
             else:
                 summary_en = f"Spy Wins! {spy_label} fooled the entire adda!"
                 summary_bn = f"স্পাই জয়ী! {spy_label} পুরো আড্ডাকে বোকা বানিয়ে দিয়েছে!"
@@ -701,7 +702,7 @@ class GuessTheSpyEngine(BaseGameEngine):
         alive_order = [pid for pid in state["turn_order"] if pid in state["alive_ids"]]
         if not alive_order:
             alive_order = list(state["alive_ids"])
-        if state["round_number"] > 1:
+        if state["settings"].get("turn_order_mode", "random") == "random":
             RNG.shuffle(alive_order)
         state["turn_order"] = alive_order
         state["current_turn_index"] = 0
@@ -805,7 +806,9 @@ class GuessTheSpyEngine(BaseGameEngine):
             state["voting_history"].append(round_log)
             state["tied_ids"] = top_targets
 
-            if not state["is_revote"]:
+            can_revote = state["tie_break_count"] < state["settings"].get("max_tie_break_revotes", 1)
+            if can_revote:
+                state["tie_break_count"] += 1
                 state["phase"] = "TIE_DISCUSSION"
                 token = _new_token()
                 state["timer_token"] = token
@@ -823,6 +826,14 @@ class GuessTheSpyEngine(BaseGameEngine):
 
             # Persistent tie after revote
             if state["settings"].get("tie_break_rule") == "revote_then_host":
+                if not state["settings"].get("allow_elimination", True):
+                    state["last_elimination"] = {
+                        "no_elimination": True,
+                        "round_number": state["round_number"],
+                        "tally": tally,
+                        "votes": dict(state["votes"]),
+                    }
+                    return self._start_next_round(state, players)
                 state["phase"] = "HOST_TIE_DECISION"
                 state["timer_token"] = _new_token()
                 return EngineTransition(
@@ -848,6 +859,17 @@ class GuessTheSpyEngine(BaseGameEngine):
         eliminated_id = top_targets[0]
         round_log["outcome"] = "eliminated"
         round_log["eliminated_id"] = eliminated_id
+        if not state["settings"].get("allow_elimination", True):
+            round_log["outcome"] = "vote_only"
+            round_log.pop("eliminated_id", None)
+            state["voting_history"].append(round_log)
+            state["last_elimination"] = {
+                "no_elimination": True,
+                "round_number": state["round_number"],
+                "tally": tally,
+                "votes": dict(state["votes"]),
+            }
+            return self._enter_elimination_reveal(state, "No one is eliminated this round.", "এই রাউন্ডে কাউকে বাদ দেওয়া হয়নি।")
         state["voting_history"].append(round_log)
         return self._eliminate_player(state, eliminated_id, players, tally=tally, votes=dict(state["votes"]))
 
@@ -890,25 +912,26 @@ class GuessTheSpyEngine(BaseGameEngine):
         state["eliminated_records"].append(record)
         state["last_elimination"] = record
 
-        # Check Spy exposure & optional Spy Last Guess
+        # Each caught Spy gets one private, server-checked final guess.
         alive_spies = [sid for sid in state["spy_ids"] if sid in state["alive_ids"]]
+        if was_spy and state["settings"].get("allow_spy_last_guess", True):
+            state["phase"] = "SPY_LAST_GUESS"
+            state["spy_last_guess_player_id"] = target_id
+            token = _new_token()
+            state["timer_token"] = token
+            return EngineTransition(
+                state=state,
+                events=[
+                    EngineEvent(
+                        kind="spy_caught_last_guess",
+                        text_en=f"{nick} was a Spy. They have 30 seconds for one private final guess.",
+                        text_bn=f"{nick} স্পাই ছিল। গোপনে শেষ অনুমানের জন্য ৩০ সেকেন্ড সময় আছে।",
+                    )
+                ],
+                next_timer=TimerSpec(phase="SPY_LAST_GUESS", seconds=30.0, timer_token=token),
+            )
+
         if not alive_spies:
-            if was_spy and state["settings"].get("allow_spy_last_guess", True):
-                state["phase"] = "SPY_LAST_GUESS"
-                state["spy_last_guess_player_id"] = target_id
-                token = _new_token()
-                state["timer_token"] = token
-                return EngineTransition(
-                    state=state,
-                    events=[
-                        EngineEvent(
-                            kind="spy_caught_last_guess",
-                            text_en=f"{nick} was the Spy! They have 30s for one final guess at the common word!",
-                            text_bn=f"{nick} ছিল স্পাই! আসল শব্দটি অনুমান করার জন্য ৩০ সেকেন্ড শেষ সুযোগ!",
-                        )
-                    ],
-                    next_timer=TimerSpec(phase="SPY_LAST_GUESS", seconds=30.0, timer_token=token),
-                )
             return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
 
         # Check Spy survival win threshold
@@ -916,19 +939,30 @@ class GuessTheSpyEngine(BaseGameEngine):
         if win_check is not None:
             return win_check
 
+        return self._enter_elimination_reveal(state, record["quip_en"], record["quip_bn"])
+
+    def _enter_elimination_reveal(self, state: dict[str, Any], text_en: str, text_bn: str) -> EngineTransition:
         state["phase"] = "ELIMINATION_REVEAL"
+        state["spy_last_guess_player_id"] = None
         token = _new_token()
         state["timer_token"] = token
         return EngineTransition(
             state=state,
-            events=[
-                EngineEvent(
-                    kind="elimination",
-                    text_en=record["quip_en"],
-                    text_bn=record["quip_bn"],
-                )
-            ],
+            events=[EngineEvent(kind="elimination", text_en=text_en, text_bn=text_bn)],
             next_timer=TimerSpec(phase="ELIMINATION_REVEAL", seconds=10.0, timer_token=token),
+        )
+
+    def _continue_after_spy_guess(
+        self, state: dict[str, Any], players: dict[str, RoomPlayer]
+    ) -> EngineTransition:
+        state["spy_last_guess_player_id"] = None
+        alive_spies = [pid for pid in state["spy_ids"] if pid in state["alive_ids"]]
+        if not alive_spies:
+            return self._finish_game(state, winner_team="civilians", win_reason="spies_eliminated")
+        return self._enter_elimination_reveal(
+            state,
+            "The Spy missed. The remaining players continue the investigation.",
+            "স্পাই অনুমান করতে পারেনি। বাকি খেলোয়াড়রা তদন্ত চালিয়ে যাবে।",
         )
 
     def _check_win_conditions(self, state: dict[str, Any]) -> EngineTransition | None:
@@ -945,10 +979,32 @@ class GuessTheSpyEngine(BaseGameEngine):
     def _start_next_round(
         self, state: dict[str, Any], players: dict[str, RoomPlayer]
     ) -> EngineTransition:
+        if state["round_number"] >= state["settings"].get("max_voting_rounds", 8):
+            if state["settings"].get("allow_elimination", True):
+                winner = "spy" if any(pid in state["alive_ids"] for pid in state["spy_ids"]) else "civilians"
+                reason = "spy_survived" if winner == "spy" else "spies_eliminated"
+            else:
+                spy_ids = set(state["spy_ids"])
+                civilian_correct = sum(
+                    1
+                    for round_log in state["voting_history"]
+                    for voter, target in round_log.get("votes", {}).items()
+                    if voter not in spy_ids and target in spy_ids
+                )
+                civilian_missed = sum(
+                    1
+                    for round_log in state["voting_history"]
+                    for voter, target in round_log.get("votes", {}).items()
+                    if voter not in spy_ids and target not in spy_ids
+                )
+                winner = "civilians" if civilian_correct > civilian_missed else "spy"
+                reason = "vote_majority"
+            return self._finish_game(state, winner_team=winner, win_reason=reason)
         state["round_number"] += 1
         state["votes"] = {}
         state["tied_ids"] = []
         state["is_revote"] = False
+        state["tie_break_count"] = 0
         return self._enter_hint_round(state, players)
 
     def _finish_game(
@@ -971,21 +1027,3 @@ class GuessTheSpyEngine(BaseGameEngine):
             accepted.add(_normalize_guess(str(alias)))
         accepted.discard("")
         return norm_guess in accepted
-
-    def _pick_guess_reviewer(
-        self, state: dict[str, Any], players: dict[str, RoomPlayer]
-    ) -> str | None:
-        exposed_spy_id = state["spy_last_guess_player_id"]
-        # Prefer Host if Host is NOT the exposed spy
-        for p in players.values():
-            if p.is_host and p.id != exposed_spy_id and p.connection_status != "disconnected":
-                return p.id
-        # If Host IS the exposed spy, pick earliest-joined alive Civilian
-        ordered = sorted(players.values(), key=lambda p: p.joined_order)
-        for p in ordered:
-            if p.id in state["alive_ids"] and p.id not in state["spy_ids"] and p.connection_status != "disconnected":
-                return p.id
-        for p in ordered:
-            if p.id != exposed_spy_id:
-                return p.id
-        return None

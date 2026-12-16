@@ -89,6 +89,7 @@ class ActiveRoom:
 
     game_state: dict[str, Any] | None = None
     last_results: dict[str, Any] | None = None
+    recent_word_pair_ids: list[str] = field(default_factory=list)
     active_timer: ActiveTimer | None = None
 
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -129,6 +130,7 @@ class ActiveRoom:
             "players": [p.to_public_dict() for p in self.sorted_players()],
             "game_state": self.game_state,
             "last_results": self.last_results,
+            "recent_word_pair_ids": self.recent_word_pair_ids[-5:],
         }
 
 
@@ -975,15 +977,45 @@ class RoomManager:
                 await self._broadcast_state_sync_all_locked(room)
                 return
 
-            async with self.session_factory() as session:
-                content = await pack_service.load_game_content(
-                    session, room.selected_game, room.game_settings
+            try:
+                async with self.session_factory() as session:
+                    content = await pack_service.load_game_content(
+                        session, room.selected_game, room.game_settings
+                    )
+                if room.selected_game == "guess_the_spy":
+                    pairs = content.get("word_pairs", [])
+                    recent = set(room.recent_word_pair_ids[-5:])
+                    fresh_pairs = [pair for pair in pairs if str(pair.get("id", "")) not in recent]
+                    if fresh_pairs:
+                        content["word_pairs"] = fresh_pairs
+                transition = engine.initialize(players_list, room.game_settings, content)
+            except GameError as exc:
+                room.status = "lobby"
+                await self._broadcast_raw_locked(
+                    room,
+                    {
+                        "type": "error",
+                        "timestamp": utcnow_iso(),
+                        "payload": {
+                            "code": exc.code,
+                            "message_en": exc.message_en,
+                            "message_bn": exc.message_bn,
+                        },
+                    },
                 )
+                await self._broadcast_state_sync_all_locked(room)
+                return
 
-            transition = engine.initialize(players_list, room.game_settings, content)
             room.status = "in_game"
             room.started_at = utcnow()
             room.game_state = transition.state
+            if room.selected_game == "guess_the_spy":
+                pair_id = str((transition.state.get("word_pair") or {}).get("id", ""))
+                if pair_id:
+                    room.recent_word_pair_ids = [
+                        *[item for item in room.recent_word_pair_ids if item != pair_id],
+                        pair_id,
+                    ][-5:]
             await self._sync_room_presence_locked(room)
             await self._update_room_record_status(room)
 
